@@ -1,0 +1,1114 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.LaboratoryOperations.IndexModel
+@using System.Globalization
+@using System.Security.Claims
+@using Proyecto_Laboratorios_Univalle.Services
+@{
+    ViewData["Title"] = "Panel de planificación";
+    ViewData["Section"] = "Planificación académica";
+    ViewData["HidePageTitle"] = true;
+}
+
+<div class="page-breadcrumb">
+    <div class="row align-items-center">
+        <div class="col-md-8">
+            <h4 class="page-title text-uppercase text-primary font-weight-bold mb-0">OPERACIÓN DE LABORATORIOS</h4>
+            <h2 class="font-weight-bold text-dark">Panel de planificación</h2>
+            <div class="text-muted small">Resumen del semestre académico, indicadores y avisos; el detalle por laboratorio está en la Grilla.</div>
+        </div>
+        @if (Model.Managements.Count > 0)
+        {
+            <div class="col-md-4 mt-2 mt-md-0">
+                <form method="get" class="d-flex align-items-center justify-content-md-end">
+                    <label for="managementSelect" class="small text-muted mb-0 mr-2">Gestión</label>
+                    <select id="managementSelect" name="managementId" class="custom-select custom-select-sm w-auto" onchange="this.form.submit()">
+                        @foreach (var m in Model.Managements)
+                        {
+                            <option value="@m.Id" selected="@(Model.Management?.Id == m.Id)">@m.Code · @m.StatusText@(m.IsCurrent ? " (actual)" : "")</option>
+                        }
+                    </select>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+<div class="container-fluid mt-3">
+
+    @if (Model.Management == null)
+    {
+        <!-- Estado vacío: no hay gestión académica activa (estilo Pages/Index.cshtml ~536-555). -->
+        <div class="d-flex flex-column justify-content-center align-items-center text-center p-5"
+             style="min-height: 60vh; background: #fff; border-radius: 16px; border: 1px solid #e2e8f0; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+            <div class="mb-4">
+                <i class="fas fa-calendar-plus opacity-25" style="font-size: 5rem; color: #7460ee !important;"></i>
+            </div>
+            <h2 class="font-weight-bold text-dark mb-2">No hay un semestre académico activo</h2>
+            <p class="text-muted mb-4" style="max-width: 540px;">
+                Active una gestión semestral o elija una en el selector para consultar sus planificaciones y su calendario académico.
+            </p>
+            <div class="d-flex mt-2">
+                @if (User.IsInRole(AuthorizationHelper.RoleAdministrator) || User.IsInRole(AuthorizationHelper.RoleSuperAdmin))
+                {
+                    <a asp-page="/Managements/Index" class="btn btn-primary rounded-pill px-4 shadow-sm mr-2" style="background: #7460ee; border: none;">
+                        <i class="fas fa-university mr-2"></i> Ir a Gestiones
+                    </a>
+                }
+                else
+                {
+                    <p class="text-muted mb-0 align-self-center">Pida al administrador que active la gestión del semestre.</p>
+                }
+                <a asp-page="./Planificaciones" class="btn btn-light border rounded-pill px-4 shadow-sm">
+                    <i class="fas fa-table mr-2"></i> Ver planificaciones
+                </a>
+            </div>
+        </div>
+    }
+    else
+    {
+        var management = Model.Management;
+
+        @if (Model.IsReadOnly)
+        {
+            <div class="alert border-0 shadow-sm rounded-lg d-flex align-items-center mb-3"
+                 style="background: linear-gradient(135deg, #fef9e7, #fff8db); border-left: 4px solid #f6c343 !important;">
+                <i class="fas fa-eye text-warning fa-lg mr-3"></i>
+                <div class="flex-grow-1">
+                    <strong class="text-dark">Consultando la gestión @management.Code (@management.StatusText): solo lectura.</strong>
+                    <div class="small text-muted">Las planificaciones de esta gestión no admiten nuevos registros.</div>
+                </div>
+                <a asp-page="./Index" class="btn btn-warning btn-rounded font-weight-bold px-3 shadow-sm">
+                    <i class="fas fa-arrow-left mr-1"></i> Volver al panel
+                </a>
+            </div>
+        }
+
+        <!-- Cabecera de contexto de la gestión -->
+        <div class="card border-0 shadow-sm rounded-lg mb-4"
+             style="background: linear-gradient(135deg, #f4f3ff, #ffffff); border-left: 4px solid #7460ee !important;">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-start flex-wrap">
+                    <div class="rounded-circle p-3 mr-3"
+                         style="background: rgba(116, 96, 238, 0.12); color: #7460ee;">
+                        <i class="fas fa-calendar-alt fa-lg"></i>
+                    </div>
+                    <div class="flex-grow-1">
+                        <span class="badge badge-light border text-muted px-2 py-1">
+                            <i class="fas fa-bookmark mr-1 text-primary"></i> @(management.IsCurrent ? "Gestión actual" : "Gestión " + management.StatusText)
+                        </span>
+                        <h3 class="font-weight-bold text-dark mb-1 mt-2">Gestión @management.Code</h3>
+                        <div class="d-flex flex-wrap mb-3 mt-2" style="gap: 6px;">
+                            <span class="badge badge-white border text-dark px-3 py-2 shadow-sm">
+                                <i class="fas fa-flag mr-1 text-primary"></i> @management.StatusText
+                            </span>
+                            <span class="badge badge-white border text-dark px-3 py-2 shadow-sm">
+                                <i class="far fa-calendar mr-1 text-primary"></i>
+                                @(management.HasDates ? $"{management.StartDate:dd/MM/yyyy} – {management.EndDate:dd/MM/yyyy}" : "Sin fechas definidas")
+                            </span>
+                        </div>
+                        <div class="d-flex flex-wrap" style="gap: 8px;">
+                            @if (!Model.IsReadOnly)
+                            {
+                                <a asp-page="./Planificacion" asp-route-managementId="@management.Id"
+                                   class="btn btn-primary btn-rounded font-weight-bold px-4 shadow-sm"
+                                   style="background: #7460ee; border: none;">
+                                    <i class="fas fa-plus mr-1"></i> Nueva planificación
+                                </a>
+                            }
+                            @if (Model.CanRecover)
+                            {
+                                <button type="button" class="btn btn-warning btn-rounded font-weight-bold px-4 shadow-sm"
+                                        data-toggle="modal" data-target="#modal-reponer-dia">
+                                    <i class="mdi mdi-backup-restore mr-1"></i> Suspender día
+                                </button>
+                            }
+                            <a asp-page="./Grilla" asp-route-managementId="@management.Id" class="btn btn-outline-primary btn-rounded font-weight-bold px-4">
+                                <i class="mdi mdi-table-large mr-1"></i> Grilla por laboratorio
+                            </a>
+                            <a asp-page="./Conflictos" asp-route-managementId="@management.Id" class="btn btn-outline-danger btn-rounded font-weight-bold px-4">
+                                <i class="fas fa-exclamation-triangle mr-1"></i> Conflictos de material
+                            </a>
+                            <a asp-page="./Planificaciones" asp-route-managementId="@management.Id" class="btn btn-outline-primary btn-rounded font-weight-bold px-4">
+                                <i class="fas fa-list mr-1"></i> Planificaciones
+                            </a>
+                            <a asp-page="./CalendarioAcademico" asp-route-managementId="@management.Id" class="btn btn-outline-primary btn-rounded font-weight-bold px-4">
+                                <i class="mdi mdi-calendar-month mr-1"></i> Calendario académico
+                            </a>
+                            @if (User.IsInRole(Proyecto_Laboratorios_Univalle.Helpers.AuthorizationHelper.RoleAdministrator)
+                                || User.IsInRole(Proyecto_Laboratorios_Univalle.Helpers.AuthorizationHelper.RoleSuperAdmin))
+                            {
+                                <a asp-page="/Catalogs/CourseGroups/Horario" asp-route-managementId="@management.Id" class="btn btn-outline-primary btn-rounded font-weight-bold px-4">
+                                    <i class="far fa-calendar-alt mr-1"></i> Horario por semestre
+                                </a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notificaciones al entrar al panel -->
+        <div class="card border-0 shadow-sm rounded-lg mb-4" id="pn-notifications"
+             style="background: linear-gradient(135deg, #ffffff, #f8f7ff); border-left: 4px solid #7460ee !important;">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center mb-3 flex-wrap">
+                    <div class="rounded-circle bg-light-primary text-primary p-2 mr-2">
+                        <i class="fas fa-bell"></i>
+                    </div>
+                    <h5 class="font-weight-bold text-dark mb-0 mr-3">Mis notificaciones</h5>
+                    <small class="text-muted">Hoy @Model.Today.ToString("dd/MM/yyyy")</small>
+                </div>
+                <div class="row">
+                    @* (a) Planificaciones de hoy *@
+                    <div class="col-lg-4 mb-3 mb-lg-0">
+                        <h6 class="font-weight-bold text-dark mb-2">
+                            <i class="far fa-calendar mr-1 text-primary"></i>
+                            Hoy · @Model.Today.ToString("dd/MM")
+                        </h6>
+                        @if (Model.TodayPractices.Count == 0)
+                        {
+                            <div class="text-muted small pn-empty">
+                                <i class="far fa-calendar-check mr-1"></i> No hay planificaciones hoy
+                            </div>
+                        }
+                        else
+                        {
+                            <ul class="list-unstyled mb-0 pn-list">
+                                @foreach (var p in Model.TodayPractices)
+                                {
+                                    DemandState? state = null;
+                                    if (Model.CurrentWeek?.PracticeStates != null && Model.CurrentWeek.PracticeStates.TryGetValue(p.Id, out var st))
+                                    {
+                                        state = st;
+                                    }
+                                    <li class="pn-list__item">
+                                        <a asp-page="./Disponibilidad" asp-route-planId="@p.Id" class="d-flex align-items-start text-dark pn-link">
+                                            <i class="fas fa-clock text-muted mt-1 mr-2"></i>
+                                            <div class="flex-grow-1">
+                                                <div class="font-weight-bold">
+                                                    @p.TimeText · @p.PracticeName
+                                                    @if (state == DemandState.Conflict)
+                                                    {
+                                                        <i class="fas fa-exclamation-circle text-danger ml-1" title="Conflicto de stock"></i>
+                                                    }
+                                                    else if (state == DemandState.Rotation)
+                                                    {
+                                                        <i class="fas fa-sync-alt text-warning ml-1" title="Rotación de material"></i>
+                                                    }
+                                                </div>
+                                                <div class="small text-muted">
+                                                    @(p.SubjectName ?? "—") / @(p.GroupName ?? "—") · @(p.LaboratoryCode ?? "—")
+                                                </div>
+                                            </div>
+                                        </a>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                    @* (b) Resumen semanal *@
+                    <div class="col-lg-4 mb-3 mb-lg-0">
+                        <h6 class="font-weight-bold text-dark mb-2">
+                            <i class="far fa-calendar-alt mr-1 text-primary"></i>
+                            @if (Model.CurrentWeek != null)
+                            {
+                                <text>Esta semana · @Model.CurrentWeek.StartDate.ToString("dd/MM")–@Model.CurrentWeek.EndDate.ToString("dd/MM")</text>
+                            }
+                            else
+                            {
+                                <text>Esta semana</text>
+                            }
+                        </h6>
+                        @if (Model.CurrentWeek != null)
+                        {
+                            <div class="pn-summary mb-2">
+                                <span class="badge badge-light border text-dark">
+                                    <i class="fas fa-flask mr-1 text-primary"></i>
+                                    @Model.CurrentWeek.Practices.Count planificación(es)
+                                </span>
+                                @if (Model.CurrentWeek.ConflictCount > 0)
+                                {
+                                    <span class="badge badge-danger ml-1">@Model.CurrentWeek.ConflictCount conflicto(s)</span>
+                                }
+                                @if (Model.CurrentWeek.RotationCount > 0)
+                                {
+                                    <span class="badge badge-warning ml-1">@Model.CurrentWeek.RotationCount rotación(es)</span>
+                                }
+                                @if (Model.CurrentWeek.NoStockCount > 0)
+                                {
+                                    <span class="badge badge-secondary ml-1">@Model.CurrentWeek.NoStockCount sin stock</span>
+                                }
+                                <button type="button" class="btn btn-link text-muted p-0 ml-1 align-middle pn-info-btn"
+                                        data-toggle="popover" data-trigger="focus" data-html="true" tabindex="0"
+                                        title="Tipos de aviso de material"
+                                        data-content='<strong>Conflicto de horario:</strong> varias prácticas a la vez piden más que el stock.<br /><strong>Stock insuficiente:</strong> una práctica sola pide más que el stock.<br /><strong>Rotación:</strong> alcanza si el material pasa de una práctica a otra.<br /><strong>Sin stock:</strong> el artículo no tiene existencias registradas.'>
+                                    <i class="fas fa-info-circle"></i>
+                                </button>
+                            </div>
+                            var noticeItems = Model.CurrentWeek.Notices.ToList();
+                            @if (noticeItems.Count == 0)
+                            {
+                                <div class="text-success small pn-empty">
+                                    <i class="fas fa-check-circle mr-1"></i> Sin conflictos de material esta semana
+                                </div>
+                            }
+                            else
+                            {
+                                <ul class="list-unstyled mb-0 pn-list">
+                                    @foreach (var issue in noticeItems)
+                                    {
+                                        var kind = issue.Kind;
+                                        var iconClass = kind == ConflictKind.Rotation ? "fa-sync-alt text-warning"
+                                            : kind == ConflictKind.NoStock ? "fa-box-open text-secondary"
+                                            : "fa-exclamation-circle text-danger";
+                                        string linea2;
+                                        if (kind == ConflictKind.Overlap)
+                                        {
+                                            linea2 = $"Conflicto de horario · faltan {issue.Shortage.ToString("0.##")} · {issue.PeakText}";
+                                        }
+                                        else if (kind == ConflictKind.Shortage)
+                                        {
+                                            var mayor = issue.Practices.OrderByDescending(p => p.Quantity).First();
+                                            var codigoMayor = Model.CurrentWeek.Practices.FirstOrDefault(x => x.Id == mayor.PracticeId)?.Code ?? "—";
+                                            linea2 = $"Stock insuficiente · {codigoMayor} pide {mayor.Quantity.ToString("0.##")} · hay {issue.Stock.Available?.ToString("0.##") ?? "—"}";
+                                        }
+                                        else if (kind == ConflictKind.Rotation)
+                                        {
+                                            linea2 = $"Rotación · alcanza turnando {issue.Practices.Count} prácticas";
+                                        }
+                                        else
+                                        {
+                                            linea2 = "Sin stock registrado";
+                                        }
+                                        <li class="pn-list__item">
+                                            <a asp-page="./Conflictos"
+                                               asp-route-selDate="@issue.Date.ToString("yyyy-MM-dd")"
+                                               asp-route-articleId="@issue.ArticleId"
+                                               class="d-flex align-items-start text-dark pn-link">
+                                                <i class="fas @iconClass mt-1"></i>
+                                                <div class="flex-grow-1 ml-2">
+                                                    <div class="font-weight-bold small">
+                                                        @issue.Date.ToString("ddd dd/MM", CultureInfo.GetCultureInfo("es-ES")) · @issue.ArticleName
+                                                    </div>
+                                                    <div class="small text-muted">@linea2</div>
+                                                    <div class="small text-muted">
+                                                        @issue.InvolvedPracticeIds.Count práctica(s) involucrada(s) · @issue.TotalRequested.ToString("0.##") pedidos / @(issue.Stock.Available?.ToString("0.##") ?? "—") en stock
+                                                    </div>
+                                                </div>
+                                                <i class="fas fa-chevron-right text-muted small mt-1"></i>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+                    @* (c) Devoluciones pendientes *@
+                    <div class="col-lg-4">
+                        <h6 class="font-weight-bold text-dark mb-2">
+                            <i class="fas fa-undo mr-1 text-primary"></i> Devoluciones pendientes
+                        </h6>
+                        @if (Model.PendingReturns.Count == 0)
+                        {
+                            <div class="text-muted small pn-empty">
+                                <i class="fas fa-check mr-1"></i> Sin devoluciones pendientes
+                            </div>
+                        }
+                        else
+                        {
+                            <ul class="list-unstyled mb-0 pn-list">
+                                @foreach (var r in Model.PendingReturns.Take(6))
+                                {
+                                    <li class="pn-list__item">
+                                        <div class="d-flex align-items-start">
+                                            <i class="fas fa-box-open text-muted mt-1 mr-2"></i>
+                                            <div class="flex-grow-1">
+                                                <div class="font-weight-bold small">
+                                                    @(string.IsNullOrWhiteSpace(r.Code) ? $"Salida #{r.DepartureId}" : r.Code)
+                                                </div>
+                                                <div class="small text-muted">@(r.PracticeName ?? "—")</div>
+                                                <div class="small">
+                                                    @if (r.EstimatedReturnDate.HasValue)
+                                                    {
+                                                        <span>Prevista @r.EstimatedReturnDate.Value.ToString("dd/MM")</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted">Sin fecha</span>
+                                                    }
+                                                    @if (r.IsOverdue)
+                                                    {
+                                                        <span class="badge badge-danger ml-1">Vencida</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fila de KPIs -->
+        <div class="row mb-4">
+            <div class="col-md-2 col-sm-4 col-6 mb-3">
+                <div class="card border-0 shadow-sm rounded-lg h-100">
+                    <div class="card-body d-flex align-items-center">
+                        <div class="metric-icon bg-light-primary text-primary mr-3"><i class="fas fa-calendar-week fa-lg"></i></div>
+                        <div>
+                            <h3 class="mb-0 font-weight-bold">@Model.WeekCount</h3>
+                            <small class="text-muted">Semanas (@Model.EnabledDayCount días hábiles@(Model.SuspendedDayCount > 0 ? $", {Model.SuspendedDayCount} suspendidos" : ""))</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-3">
+                <div class="card border-0 shadow-sm rounded-lg h-100">
+                    <div class="card-body d-flex align-items-center">
+                        <div class="metric-icon bg-light-info text-info mr-3"><i class="fas fa-flask fa-lg"></i></div>
+                        <div>
+                            <h3 class="mb-0 font-weight-bold">@Model.PlanningCount</h3>
+                            <small class="text-muted">Planificaciones@(Model.MovedCount > 0 ? $" (+{Model.MovedCount} movidas)" : "")</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-3">
+                <div class="card border-0 shadow-sm rounded-lg h-100">
+                    <div class="card-body d-flex align-items-center">
+                        <div class="metric-icon bg-light-warning text-warning mr-3"><i class="fas fa-clock fa-lg"></i></div>
+                        <div>
+                            <h3 class="mb-0 font-weight-bold">@Model.PlannedCount</h3>
+                            <small class="text-muted">Planificadas</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-3">
+                <div class="card border-0 shadow-sm rounded-lg h-100">
+                    <div class="card-body d-flex align-items-center">
+                        <div class="metric-icon bg-light-primary text-primary mr-3"><i class="fas fa-thumbs-up fa-lg"></i></div>
+                        <div>
+                            <h3 class="mb-0 font-weight-bold">@Model.ApprovedCount</h3>
+                            <small class="text-muted">Aprobadas</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-3">
+                <div class="card border-0 shadow-sm rounded-lg h-100">
+                    <div class="card-body d-flex align-items-center">
+                        <div class="metric-icon bg-light-success text-success mr-3"><i class="fas fa-check-circle fa-lg"></i></div>
+                        <div>
+                            <h3 class="mb-0 font-weight-bold">@Model.FinalizedCount</h3>
+                            <small class="text-muted">Finalizadas</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-6 mb-3">
+                <div class="card border-0 shadow-sm rounded-lg h-100">
+                    <div class="card-body d-flex align-items-center">
+                        <div class="metric-icon bg-light-danger text-danger mr-3"><i class="fas fa-exclamation-triangle fa-lg"></i></div>
+                        <div>
+                            <h3 class="mb-0 font-weight-bold">@Model.IncidentCount</h3>
+                            <small class="text-muted">Incidentes de material</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reposiciones en curso: una tarjeta por día InProgress + completadas de los últimos 30 días -->
+        <div class="card border-0 shadow-sm rounded-lg mb-4"
+             style="background: linear-gradient(135deg, #fffdf5, #ffffff); border-left: 4px solid #f6c343 !important;">
+            <div class="card-body p-4">
+                <div class="d-flex align-items-center mb-3 flex-wrap">
+                    <div class="rounded-circle bg-light-warning text-warning p-2 mr-2">
+                        <i class="mdi mdi-backup-restore" aria-hidden="true"></i>
+                    </div>
+                    <h5 class="font-weight-bold text-dark mb-0 mr-2">Reposiciones en curso</h5>
+                    <span class="badge badge-@(Model.Recoveries.Count > 0 ? "warning" : "light border text-dark") px-2 py-1">@Model.Recoveries.Count</span>
+                    <a asp-page="./Reposiciones" asp-route-managementId="@management.Id" class="small ml-auto text-warning font-weight-bold">
+                        Ir a la bandeja de reposiciones <i class="fas fa-arrow-right ml-1"></i>
+                    </a>
+                </div>
+                @if (Model.Recoveries.Count == 0)
+                {
+                    <div class="pn-ok pn-ok--success"><i class="fas fa-check-circle mr-1"></i> Todo al día: no hay días suspendidos por reponer.</div>
+                }
+                else
+                {
+                    @foreach (var r in Model.Recoveries)
+                    {
+                        <div class="pn-recovery">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                <div class="font-weight-bold text-dark">
+                                    <i class="fas fa-calendar-times text-warning mr-1"></i> Día @r.Date.ToString("dd/MM/yyyy") suspendido
+                                </div>
+                                <div class="d-flex flex-wrap" style="gap: 6px;">
+                                    <a asp-page="./Grilla" asp-route-managementId="@management.Id" asp-route-recoveryId="@r.Id"
+                                       class="btn btn-sm btn-outline-warning btn-rounded font-weight-bold">
+                                        <i class="mdi mdi-table-large mr-1"></i>Continuar reposición
+                                    </a>
+                                    <a asp-page="./Reposiciones" asp-route-managementId="@management.Id" asp-route-recoveryId="@r.Id"
+                                       class="btn btn-sm btn-outline-secondary btn-rounded">
+                                        <i class="fas fa-clipboard-list mr-1"></i>Ver detalle
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="small text-muted mb-1">@r.Reason</div>
+                            <div class="small font-weight-bold text-dark">
+                                @r.Recovered de @r.Total repuestas@(r.Pending > 0 ? $", faltan {r.Pending}" : "")
+                            </div>
+                            <div class="pn-progress mt-1" aria-hidden="true">
+                                <span class="pn-progress__fill pn-progress__fill--warning" style="width: @(r.Total > 0 ? (int)Math.Round(r.Recovered * 100.0 / r.Total) : 100)%;"></span>
+                            </div>
+                            @if (r.Labs.Count > 0)
+                            {
+                                <div class="mt-2">
+                                    @foreach (var lab in r.Labs)
+                                    {
+                                        <span class="badge badge-light border text-dark mr-1 mb-1">
+                                            <i class="fas fa-flask mr-1 text-muted" aria-hidden="true"></i>@lab.Label · @lab.Count pendiente(s)
+                                        </span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+                @if (Model.CompletedRecoveries.Count > 0)
+                {
+                    <div class="mt-3">
+                        <a data-toggle="collapse" href="#pn-completed-recoveries" role="button"
+                           aria-expanded="false" aria-controls="pn-completed-recoveries"
+                           class="small font-weight-bold text-muted text-decoration-none">
+                            <i class="fas fa-chevron-down mr-1"></i> Reposiciones completadas (últimos 30 días) · @Model.CompletedRecoveries.Count
+                        </a>
+                        <div class="collapse" id="pn-completed-recoveries">
+                            @foreach (var r in Model.CompletedRecoveries)
+                            {
+                                <div class="pn-recovery pn-recovery--closed">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                        <div class="font-weight-bold text-dark">
+                                            <i class="fas fa-calendar-check text-success mr-1"></i> Día @r.Date.ToString("dd/MM/yyyy")
+                                        </div>
+                                        <a asp-page="./Reposiciones" asp-route-managementId="@management.Id" asp-route-recoveryId="@r.Id"
+                                           class="btn btn-sm btn-outline-secondary btn-rounded">Ver detalle</a>
+                                    </div>
+                                    <div class="small text-muted">@r.Reason</div>
+                                    <div class="small">@r.Recovered de @r.Total repuestas@(r.Pending > 0 ? $", {r.Pending} sin reubicar" : "")</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Pestañas: Avisos y pendientes / Uso de artículos -->
+        <ul class="nav nav-tabs pn-tabs" id="pn-view-tabs" role="tablist">
+            <li class="nav-item">
+                <a class="nav-link active" id="pn-tab-alerts-tab" data-toggle="tab" href="#pn-tab-alerts" role="tab" aria-controls="pn-tab-alerts" aria-selected="true">
+                    <i class="fas fa-bell mr-1"></i> Avisos y pendientes
+                    @if (Model.AlertCount > 0)
+                    {
+                        <span class="badge badge-danger ml-1">@Model.AlertCount</span>
+                    }
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" id="pn-tab-usage-tab" data-toggle="tab" href="#pn-tab-usage" role="tab" aria-controls="pn-tab-usage" aria-selected="false">
+                    <i class="fas fa-chart-bar mr-1"></i> Uso de artículos
+                </a>
+            </li>
+        </ul>
+        <div class="tab-content pn-tab-content" id="pn-view-tabs-content">
+            <div class="tab-pane fade show active" id="pn-tab-alerts" role="tabpanel" aria-labelledby="pn-tab-alerts-tab">
+                <div class="row">
+                    @* (a) Días suspendidos y reposiciones *@
+                    <div class="col-lg-6 mb-3">
+                        <div class="card border-0 shadow-sm rounded-lg h-100 pn-alert">
+                            <div class="card-body p-4">
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="pn-alert__icon pn-alert__icon--warning mr-3"><i class="mdi mdi-backup-restore"></i></div>
+                                    <div class="flex-grow-1">
+                                        <h5 class="font-weight-bold text-dark mb-0">Días suspendidos y reposiciones</h5>
+                                        <small class="text-muted">Prácticas esperando reubicación en otra fecha</small>
+                                    </div>
+                                    <span class="badge @(Model.Recoveries.Count > 0 ? "badge-warning" : "badge-light border text-dark") px-2 py-1">@Model.Recoveries.Count</span>
+                                </div>
+                                @if (Model.Recoveries.Count == 0)
+                                {
+                                    <div class="pn-ok pn-ok--success"><i class="fas fa-check-circle mr-1"></i> Todo al día: no hay días suspendidos por reponer.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var r in Model.Recoveries)
+                                    {
+                                        <div class="pn-recovery">
+                                            <div class="d-flex justify-content-between align-items-center flex-wrap">
+                                                <div class="font-weight-bold text-dark">
+                                                    <i class="fas fa-calendar-times text-warning mr-1"></i> Día @r.Date.ToString("dd/MM/yyyy") suspendido
+                                                </div>
+                                                <a asp-page="./Reposiciones" asp-route-managementId="@management.Id" asp-route-recoveryId="@r.Id"
+                                                   class="btn btn-sm btn-outline-warning btn-rounded">
+                                                    Ver reposición <i class="fas fa-arrow-right ml-1"></i>
+                                                </a>
+                                            </div>
+                                            <div class="small text-muted mb-2">@r.Reason</div>
+                                            <div class="small font-weight-bold text-dark">
+                                                @r.Recovered de @r.Total prácticas reubicadas@(r.Pending > 0 ? $", faltan {r.Pending}" : "")
+                                            </div>
+                                            <div class="pn-progress mt-1" aria-hidden="true">
+                                                <span class="pn-progress__fill pn-progress__fill--warning" style="width: @(r.Total > 0 ? (int)Math.Round(r.Recovered * 100.0 / r.Total) : 100)%;"></span>
+                                            </div>
+                                            @if (r.PendingItems.Count > 0)
+                                            {
+                                                <ul class="list-unstyled mb-0 mt-2 pn-list">
+                                                    @foreach (var p in r.PendingItems)
+                                                    {
+                                                        <li class="pn-list__item d-flex justify-content-between align-items-center flex-wrap">
+                                                            <div class="small flex-grow-1 mr-2">
+                                                                <span class="font-weight-bold text-dark">@p.Code</span> · @p.Subject (@p.Group)
+                                                                <span class="text-muted d-block">@p.Laboratory · @p.Practice</span>
+                                                            </div>
+                                                            <a asp-page="./Grilla" asp-route-managementId="@management.Id" asp-route-reponer="@p.Id" asp-route-recoveryId="@r.Id"
+                                                               class="btn btn-sm btn-outline-warning btn-rounded flex-shrink-0">
+                                                                <i class="mdi mdi-arrow-right-bold mr-1"></i>Reprogramar
+                                                            </a>
+                                                        </li>
+                                                    }
+                                                </ul>
+                                            }
+                                            else
+                                            {
+                                                <div class="small text-success mt-2"><i class="fas fa-check-circle mr-1"></i> Todas las prácticas del día están reubicadas.</div>
+                                            }
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @* (b) Planificaciones pendientes de reprogramar *@
+                    <div class="col-lg-6 mb-3">
+                        <div class="card border-0 shadow-sm rounded-lg h-100 pn-alert">
+                            <div class="card-body p-4">
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="pn-alert__icon pn-alert__icon--danger mr-3"><i class="fas fa-exclamation-triangle"></i></div>
+                                    <div class="flex-grow-1">
+                                        <h5 class="font-weight-bold text-dark mb-0">Pendientes de reprogramar</h5>
+                                        <small class="text-muted">Planificaciones sin fecha válida por día suspendido</small>
+                                    </div>
+                                    <span class="badge @(Model.PendingReschedules.Count > 0 ? "badge-danger" : "badge-light border text-dark") px-2 py-1">@Model.PendingReschedules.Count</span>
+                                </div>
+                                @if (Model.PendingReschedules.Count == 0)
+                                {
+                                    <div class="pn-ok pn-ok--success"><i class="fas fa-check-circle mr-1"></i> Todo al día: ninguna planificación espera reprogramación.</div>
+                                }
+                                else
+                                {
+                                    <ul class="list-unstyled mb-0 pn-list">
+                                        @foreach (var p in Model.PendingReschedules)
+                                        {
+                                            <li class="pn-list__item d-flex justify-content-between align-items-center flex-wrap">
+                                                <div class="small flex-grow-1 mr-2">
+                                                    <span class="font-weight-bold text-dark">@p.Code</span> · @p.Subject (@p.Group)
+                                                    <span class="text-muted d-block">@p.Laboratory · @p.Date.ToString("dd/MM") · @p.TimeText</span>
+                                                </div>
+                                                @if (p.RecoveryId.HasValue)
+                                                {
+                                                    <a asp-page="./Grilla" asp-route-managementId="@management.Id" asp-route-reponer="@p.Id" asp-route-recoveryId="@p.RecoveryId"
+                                                       class="btn btn-sm btn-outline-danger btn-rounded flex-shrink-0">
+                                                        <i class="mdi mdi-arrow-right-bold mr-1"></i>Reprogramar
+                                                    </a>
+                                                }
+                                                else
+                                                {
+                                                    <a asp-page="./Reposiciones" asp-route-managementId="@management.Id"
+                                                       class="btn btn-sm btn-outline-danger btn-rounded flex-shrink-0">
+                                                        <i class="fas fa-external-link-alt mr-1"></i>Ver reposiciones
+                                                    </a>
+                                                }
+                                            </li>
+                                        }
+                                    </ul>
+                                    <small class="text-muted d-block mt-2">
+                                        <i class="fas fa-info-circle mr-1"></i> Solo SuperAdmin puede reprogramar desde la grilla.
+                                    </small>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @* (c) Planificaciones sin periodo asignado *@
+                    <div class="col-lg-6 mb-3">
+                        <div class="card border-0 shadow-sm rounded-lg h-100 pn-alert">
+                            <div class="card-body p-4">
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="pn-alert__icon pn-alert__icon--info mr-3"><i class="far fa-clock"></i></div>
+                                    <div class="flex-grow-1">
+                                        <h5 class="font-weight-bold text-dark mb-0">Sin periodo asignado</h5>
+                                        <small class="text-muted">Planificaciones vigentes (no finalizadas) que no reservan horario en la grilla</small>
+                                    </div>
+                                    <span class="badge @(Model.WithoutPeriodCount > 0 ? "badge-info" : "badge-light border text-dark") px-2 py-1">@Model.WithoutPeriodCount</span>
+                                </div>
+                                @if (Model.WithoutPeriodCount == 0)
+                                {
+                                    <div class="pn-ok pn-ok--success"><i class="fas fa-check-circle mr-1"></i> Todo al día: todas las planificaciones tienen horario.</div>
+                                }
+                                else
+                                {
+                                    <ul class="list-unstyled mb-0 pn-list">
+                                        @foreach (var p in Model.WithoutPeriod)
+                                        {
+                                            <li class="pn-list__item d-flex justify-content-between align-items-center flex-wrap">
+                                                <div class="small flex-grow-1 mr-2">
+                                                    <span class="font-weight-bold text-dark">@p.Code</span> · @p.Subject (@p.Group)
+                                                    <span class="text-muted d-block">@p.Laboratory · @p.Date.ToString("dd/MM") · @p.TimeText</span>
+                                                </div>
+                                                <a asp-page="./Planificacion" asp-route-id="@p.Id"
+                                                   class="btn btn-sm btn-outline-info btn-rounded flex-shrink-0">
+                                                    <i class="far fa-clock mr-1"></i>Asignar horario
+                                                </a>
+                                            </li>
+                                        }
+                                    </ul>
+                                    @if (Model.WithoutPeriodCount > Model.WithoutPeriod.Count)
+                                    {
+                                        <small class="text-muted d-block mt-2">Y @(Model.WithoutPeriodCount - Model.WithoutPeriod.Count) más.</small>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @* (d) Próximos 7 días por laboratorio *@
+                    <div class="col-lg-6 mb-3">
+                        <div class="card border-0 shadow-sm rounded-lg h-100 pn-alert">
+                            <div class="card-body p-4">
+                                <div class="d-flex align-items-center mb-3">
+                                    <div class="pn-alert__icon pn-alert__icon--success mr-3"><i class="far fa-calendar-check"></i></div>
+                                    <div class="flex-grow-1">
+                                        <h5 class="font-weight-bold text-dark mb-0">Próximos 7 días por laboratorio</h5>
+                                        <small class="text-muted">Sesiones de @Model.Today.ToString("dd/MM") al @Model.Today.AddDays(6).ToString("dd/MM")</small>
+                                    </div>
+                                </div>
+                                @if (Model.UpcomingByLaboratory.Count == 0)
+                                {
+                                    <div class="pn-ok pn-ok--muted"><i class="far fa-calendar mr-1"></i> Sin sesiones programadas en los próximos 7 días.</div>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive pn-table-wrap">
+                                        <table class="table table-sm mb-0 pn-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Laboratorio</th>
+                                                    <th class="text-center">Sesiones</th>
+                                                    <th>Primera sesión</th>
+                                                    <th class="text-right">Acción</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var l in Model.UpcomingByLaboratory)
+                                                {
+                                                    <tr>
+                                                        <td class="font-weight-bold text-dark">@l.Laboratory</td>
+                                                        <td class="text-center"><span class="badge badge-light border text-dark">@l.SessionCount</span></td>
+                                                        <td>
+                                                            <div class="small font-weight-bold">@l.FirstSessionText</div>
+                                                            <div class="small text-muted">@l.FirstPractice</div>
+                                                        </td>
+                                                        <td class="text-right">
+                                                            <a asp-page="./Grilla" asp-route-managementId="@management.Id" asp-route-laboratoryId="@l.LaboratoryId"
+                                                               asp-route-date="@l.FirstSessionDate.ToString("yyyy-MM-dd")"
+                                                               class="btn btn-sm btn-outline-success btn-rounded">
+                                                                Ver grilla
+                                                            </a>
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="tab-pane fade" id="pn-tab-usage" role="tabpanel" aria-labelledby="pn-tab-usage-tab">
+                    <div class="card border-0 shadow-sm rounded-lg">
+                        <div class="card-body">
+                            <div class="d-flex flex-wrap align-items-center mb-3">
+                                <h5 class="font-weight-bold text-dark mb-0 mr-3">
+                                    <i class="fas fa-chart-bar text-primary mr-1"></i> Uso de artículos
+                                </h5>
+                                <div class="btn-group btn-group-sm pn-usage-toggle" role="group" aria-label="Periodo de uso">
+                                    <a asp-page="./Index"
+                                       asp-route-managementId="@management.Id"
+                                       asp-route-usagePeriod="week"
+                                       class="btn btn-outline-primary @(Model.UsageIsMonth ? string.Empty : "active")">
+                                        Esta semana
+                                    </a>
+                                    <a asp-page="./Index"
+                                       asp-route-managementId="@management.Id"
+                                       asp-route-usagePeriod="month"
+                                       class="btn btn-outline-primary @(Model.UsageIsMonth ? "active" : string.Empty)">
+                                        Este mes
+                                    </a>
+                                </div>
+                                <small class="text-muted ml-auto">
+                                    @Model.UsageFrom.ToString("dd/MM/yyyy") – @Model.UsageTo.ToString("dd/MM/yyyy")
+                                </small>
+                            </div>
+                            <div class="row">
+                                <div class="col-lg-6 mb-3 mb-lg-0">
+                                    <h6 class="font-weight-bold text-dark mb-2">
+                                        <i class="fas fa-trophy text-warning mr-1"></i> Más utilizados
+                                    </h6>
+                                    @if (Model.MostUsed.Count == 0)
+                                    {
+                                        <div class="text-muted small pn-empty">Sin uso registrado en el periodo.</div>
+                                    }
+                                    else
+                                    {
+                                        int maxPracticeCount = Model.MostUsed.Max(u => u.PracticeCount);
+                                        <div class="table-responsive pn-table-wrap">
+                                            <table class="table table-sm mb-0 pn-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="width: 36px;">#</th>
+                                                        <th>Artículo</th>
+                                                        <th class="text-right">Planificaciones</th>
+                                                        <th class="text-right">Total pedido</th>
+                                                        <th class="text-right">Stock</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @for (var i = 0; i < Model.MostUsed.Count; i++)
+                                                    {
+                                                        var u = Model.MostUsed[i];
+                                                        var pct = maxPracticeCount > 0 ? (int)Math.Round(u.PracticeCount * 100.0 / maxPracticeCount) : 0;
+                                                        <tr>
+                                                            <td class="text-muted">@(i + 1)</td>
+                                                            <td>
+                                                                <div class="font-weight-bold text-dark">@u.ArticleName</div>
+                                                                <div class="small text-muted">@u.ArticleCode</div>
+                                                                <div class="pn-bar mt-1" aria-hidden="true">
+                                                                    <span class="pn-bar__fill" style="width: @(pct)%;"></span>
+                                                                </div>
+                                                            </td>
+                                                            <td class="text-right font-weight-bold">@u.PracticeCount</td>
+                                                            <td class="text-right">@u.TotalRequested.ToString("0.##")</td>
+                                                            <td class="text-right">@(u.Available?.ToString("0.##") ?? "—")</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="col-lg-6">
+                                    <h6 class="font-weight-bold text-dark mb-2">
+                                        <i class="fas fa-exclamation-triangle text-danger mr-1"></i> Generan rotación o conflicto
+                                    </h6>
+                                    @if (Model.MostIssues.Count == 0)
+                                    {
+                                        <div class="text-success small pn-empty">
+                                            <i class="fas fa-check-circle mr-1"></i> Sin conflictos ni rotaciones en el periodo
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="table-responsive pn-table-wrap">
+                                            <table class="table table-sm mb-0 pn-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Artículo</th>
+                                                        <th class="text-center">Días conflicto</th>
+                                                        <th class="text-center">Días rotación</th>
+                                                        <th class="text-right">Stock</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var u in Model.MostIssues)
+                                                    {
+                                                        <tr>
+                                                            <td>
+                                                                <div class="font-weight-bold text-dark">@u.ArticleName</div>
+                                                                <div class="small text-muted">@u.ArticleCode</div>
+                                                            </td>
+                                                            <td class="text-center">
+                                                                @if (u.ConflictDays > 0)
+                                                                {
+                                                                    <span class="badge badge-danger">@u.ConflictDays</span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span class="text-muted">0</span>
+                                                                }
+                                                            </td>
+                                                            <td class="text-center">
+                                                                @if (u.RotationDays > 0)
+                                                                {
+                                                                    <span class="badge badge-warning">@u.RotationDays</span>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <span class="text-muted">0</span>
+                                                                }
+                                                            </td>
+                                                            <td class="text-right">@(u.Available?.ToString("0.##") ?? "—")</td>
+                                                        </tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                            <small class="text-muted d-block mt-3 pn-footnote">
+                                <i class="fas fa-info-circle mr-1"></i>
+                                Conflicto: planificaciones simultáneas superan el stock. Rotación: el total del día supera el stock en horarios distintos.
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @* ── Modal "Reponer día": fecha + motivo + vista previa (Supervisor/Admin/SuperAdmin) ── *@
+            @if (Model.CanRecover)
+            {
+                <div class="modal fade" id="modal-reponer-dia" tabindex="-1" role="dialog" aria-labelledby="modal-reponer-titulo" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered" role="document">
+                        <form method="post" asp-page-handler="RecoverDay" id="form-recover-day"
+                              data-management-id="@management.Id" class="modal-content border-0 shadow-lg rounded-lg">
+                            <div class="modal-header" style="background: linear-gradient(135deg, #fff8e6, #fffdf5); border-bottom: 1px solid #f3ecd4;">
+                                <h5 class="modal-title font-weight-bold text-dark" id="modal-reponer-titulo">
+                                    <i class="mdi mdi-backup-restore text-warning mr-2"></i>Suspender día
+                                </h5>
+                                <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
+                                    <span aria-hidden="true">&times;</span>
+                                </button>
+                            </div>
+                            <div class="modal-body">
+                                <input type="hidden" name="managementId" value="@management.Id" />
+                                <p class="small text-muted mb-3">
+                                    Suspende el día elegido del calendario académico y deja sus planificaciones pendientes de reubicación en la grilla.
+                                </p>
+                                <div class="form-group">
+                                    <label for="recovery-date" class="small font-weight-bold">FECHA <span class="text-danger">*</span></label>
+                                    <input type="date" id="recovery-date" name="date" class="form-control" required
+                                           min="@Proyecto_Laboratorios_Univalle.Helpers.PlanningDateRules.TodayIso" />
+                                </div>
+                                <div class="form-group">
+                                    <label for="recovery-category" class="small font-weight-bold">CATEGORÍA DEL MOTIVO <span class="text-danger">*</span></label>
+                                    <select id="recovery-category" name="category" class="custom-select" required>
+                                        <option value="">— Elegir —</option>
+                                        @foreach (var c in Proyecto_Laboratorios_Univalle.Models.DayRecoveryReasonCategories.All)
+                                        {
+                                            <option value="@c">@c</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="recovery-reason" class="small font-weight-bold">MOTIVO <span class="text-danger">*</span></label>
+                                    <textarea id="recovery-reason" name="reason" class="form-control" rows="3" maxlength="200" required
+                                              placeholder="Describa qué pasó, por ejemplo: feriado departamental declarado por la gobernación"></textarea>
+                                    <small class="text-muted">Obligatorio, máximo 200 caracteres. Se recomiendan al menos 5 palabras.</small>
+                                </div>
+                                <div id="recovery-preview" class="pn-recovery-preview" aria-live="polite">
+                                    <div class="small text-muted"><i class="far fa-calendar mr-1"></i> Elija una fecha para ver los laboratorios afectados.</div>
+                                </div>
+                            </div>
+                            <div class="modal-footer border-0">
+                                <button type="button" class="btn btn-outline-secondary btn-rounded font-weight-bold" data-dismiss="modal">Cancelar</button>
+                                <button type="submit" id="recovery-confirm" class="btn btn-warning btn-rounded font-weight-bold px-4" disabled>
+                                    <i class="mdi mdi-backup-restore mr-1"></i>Suspender día
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            }
+    }
+</div>
+
+@section Styles {
+    <link href="~/css/panel-planificacion.css" rel="stylesheet">
+}
+
+@section Scripts {
+    <script>
+        (function () {
+            // Popovers de ayuda del resumen semanal (Bootstrap 4).
+            $('[data-toggle="popover"]').popover();
+
+            // Activa la pestaña "Uso de artículos" si la URL trae ?usagePeriod=...
+            var params = new URLSearchParams(window.location.search);
+            if (params.get('usagePeriod')) {
+                var tab = document.getElementById('pn-tab-usage-tab');
+                if (tab && window.jQuery) {
+                    window.jQuery(tab).tab('show');
+                }
+            }
+
+            // ── Modal "Reponer día": vista previa + confirmación SweetAlert v7 ──
+            var recoveryForm = document.getElementById('form-recover-day');
+            if (recoveryForm) {
+                var dateInput = document.getElementById('recovery-date');
+                var reasonInput = document.getElementById('recovery-reason');
+                var previewBox = document.getElementById('recovery-preview');
+                var confirmButton = document.getElementById('recovery-confirm');
+                var lastPreview = null;
+
+                function esc(value) {
+                    return String(value == null ? '' : value)
+                        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+                }
+
+                function renderPreview(p) {
+                    var html = '<div class="font-weight-bold small text-dark"><i class="far fa-calendar-check mr-1"></i> '
+                        + esc(p.message || (p.ok ? 'Fecha válida' : 'No se puede reponer esta fecha')) + '</div>';
+                    if (p.ok) {
+                        html += '<div class="small mt-1">Total a suspender: <strong>' + esc(p.total) + '</strong> planificación(es).</div>';
+                        if (p.labs && p.labs.length) {
+                            html += '<div class="mt-2">';
+                            p.labs.forEach(function (lab) {
+                                html += '<span class="badge badge-light border text-dark mr-1 mb-1"><i class="fas fa-flask mr-1 text-muted"></i>'
+                                    + esc(lab.label) + ' · ' + esc(lab.count) + '</span>';
+                            });
+                            html += '</div>';
+                        }
+                    } else if (p.blockers && p.blockers.length) {
+                        html += '<div class="mt-2">';
+                        p.blockers.forEach(function (b) {
+                            html += '<div class="pn-recovery-preview__blocker"><i class="mdi mdi-close-circle"></i><span>'
+                                + esc(b.code) + ' · ' + esc(b.practice) + ' — ' + esc(b.statusLabel) + '</span></div>';
+                        });
+                        html += '</div>';
+                    }
+                    previewBox.innerHTML = html;
+                }
+
+                function loadPreview() {
+                    var date = dateInput.value;
+                    if (!date) {
+                        lastPreview = null;
+                        confirmButton.disabled = true;
+                        previewBox.innerHTML = '<div class="small text-muted"><i class="far fa-calendar mr-1"></i> Elija una fecha para ver los laboratorios afectados.</div>';
+                        return;
+                    }
+                    previewBox.innerHTML = '<div class="small text-muted"><i class="fas fa-spinner fa-spin mr-1"></i> Consultando el calendario…</div>';
+                    var url = new URL(window.location.href);
+                    url.search = '';
+                    url.searchParams.set('handler', 'RecoveryPreview');
+                    url.searchParams.set('managementId', recoveryForm.getAttribute('data-management-id'));
+                    url.searchParams.set('date', date);
+                    fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                        .then(function (response) {
+                            if (!response.ok) throw new Error('No se pudo consultar la vista previa (' + response.status + ').');
+                            return response.json();
+                        })
+                        .then(function (p) {
+                            lastPreview = p;
+                            renderPreview(p);
+                            confirmButton.disabled = !p.ok;
+                        })
+                        .catch(function (error) {
+                            lastPreview = null;
+                            confirmButton.disabled = true;
+                            previewBox.innerHTML = '<div class="small text-danger"><i class="mdi mdi-close-circle mr-1"></i> '
+                                + esc(error.message) + '</div>';
+                        });
+                }
+
+                dateInput.addEventListener('change', loadPreview);
+
+                // Al abrir el modal se limpia el estado anterior.
+                $(recoveryForm).closest('.modal').on('show.bs.modal', function () {
+                    dateInput.value = '';
+                    reasonInput.value = '';
+                    var categoryInput = document.getElementById('recovery-category');
+                    if (categoryInput) categoryInput.value = '';
+                    lastPreview = null;
+                    confirmButton.disabled = true;
+                    previewBox.innerHTML = '<div class="small text-muted"><i class="far fa-calendar mr-1"></i> Elija una fecha para ver los laboratorios afectados.</div>';
+                });
+
+                recoveryForm.addEventListener('submit', function (e) {
+                    if (recoveryForm.dataset.confirmed === '1') return;
+                    e.preventDefault();
+                    if (!recoveryForm.reportValidity()) return;
+                    if (!lastPreview || !lastPreview.ok) {
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                title: 'Fecha no disponible',
+                                text: lastPreview && lastPreview.message ? lastPreview.message : 'Elija una fecha válida del calendario académico.',
+                                type: 'warning',
+                                confirmButtonColor: '#7460ee'
+                            });
+                        }
+                        return;
+                    }
+                    var send = function () {
+                        recoveryForm.dataset.confirmed = '1';
+                        HTMLFormElement.prototype.submit.call(recoveryForm);
+                    };
+                    if (typeof Swal === 'undefined') { send(); return; }
+                    var ask = function () {
+                    Swal.fire({
+                        title: '¿Suspender el día?',
+                        text: lastPreview.message + ' Las planificaciones quedarán pendientes de reubicación.',
+                        type: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#f6c343',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Sí, suspender y reponer',
+                        cancelButtonText: 'Cancelar'
+                    }).then(function (result) {
+                        if (result && (result.isConfirmed === true || result.value === true)) send();
+                    });
+                    };
+                    Motivo.check(reasonInput.value, ask, reasonInput);
+                });
+            }
+
+            // Toast inicial si hay conflictos / rotaciones o devoluciones vencidas.
+            var conflicts = @(Model.CurrentWeek?.ConflictCount ?? 0);
+            var rotations = @(Model.CurrentWeek?.RotationCount ?? 0);
+            var overdue = @(Model.PendingReturns.Count(r => r.IsOverdue));
+            if (conflicts > 0 || rotations > 0 || overdue > 0) {
+                // Misma clave y almacenamiento que el aviso flotante del layout (notif-toast-<usuario>-<día>):
+                // si ya salió cualquiera de los dos hoy, no salen los dos el mismo día.
+                var toastUserId = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ""));
+                var todayKey = 'notif-toast-' + toastUserId + '-' + new Date().toLocaleDateString('en-CA');
+                var alreadyShown = 0;
+                try {
+                    alreadyShown = parseInt(localStorage.getItem(todayKey), 10) || 0;
+                } catch (e) { alreadyShown = 0; }
+                if (alreadyShown > 0) return;
+                try { localStorage.setItem(todayKey, String(Number.MAX_SAFE_INTEGER)); } catch (e) { /* almacenamiento no disponible: mostrar igual */ }
+                if (typeof Swal !== 'undefined') {
+                    var msg = 'Esta semana: ' + conflicts + ' conflicto(s), ' + rotations + ' rotación(es). ' +
+                              'Devoluciones vencidas: ' + overdue + '.';
+                    Swal.fire({
+                        icon: 'info',
+                        title: 'Notificaciones de planificación',
+                        text: msg,
+                        confirmButtonColor: '#7460ee'
+                    });
+                }
+            }
+        })();
+    </script>
+}

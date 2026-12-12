@@ -1,0 +1,154 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Verifications.IndexModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+
+@{
+    ViewData["Title"] = "L6 · Verificaciones";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    var hasActiveFilters = Model.FilterLaboratoryId.HasValue;
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                @if (TempData["Error"] != null)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0 mb-4" role="alert">
+                        <i class="fas fa-exclamation-circle mr-2"></i>
+                        <strong>Error:</strong> @TempData["Error"]
+                        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                }
+                <div class="d-md-flex align-items-center mb-4">
+                    <div>
+                        <h3 class="card-title text-dark font-weight-bold mt-2 ml-2">L6 · Verificaciones</h3>
+                        <h6 class="card-subtitle text-muted ml-2">Sesiones de inspección agrupadas por laboratorio y fecha.</h6>
+                    </div>
+                </div>
+
+                <div class="bg-light p-3 mb-4 rounded border-left border-info">
+                    <form method="get" data-live-filter-form>
+                        <div class="d-flex flex-wrap align-items-center">
+                            <select asp-for="FilterLaboratoryId"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                                    asp-items="Model.LaboratoryList"
+                                    aria-label="Laboratorio"
+                                    data-live-filter-control>
+                                <option value="">Laboratorio</option>
+                            </select>
+
+                            @if (hasActiveFilters)
+                            {
+                                <a asp-page="./Index" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                                    <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                </a>
+                            }
+
+                            <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                                <strong class="text-dark">@(Model.Sessions?.TotalCount ?? 0)</strong> sesión(es)
+                            </span>
+                        </div>
+                    </form>
+                </div>
+
+                @if (!Model.FilterLaboratoryId.HasValue)
+                {
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-clipboard-check fa-4x mb-4 d-block opacity-2"></i>
+                        <h5 class="font-weight-bold">Seleccione un laboratorio</h5>
+                        <p>Elija un laboratorio para ver el historial de sesiones de verificación.</p>
+                    </div>
+                }
+                else if (Model.Sessions == null || !Model.Sessions.Any())
+                {
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-clipboard-check fa-4x mb-4 d-block opacity-2"></i>
+                        <h5 class="font-weight-bold">Sin sesiones registradas</h5>
+                        <p>No se encontraron verificaciones para este laboratorio.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover v-middle">
+                            <thead class="bg-light">
+                                <tr class="small uppercase font-weight-bold">
+                                    <th class="text-center" style="width: 15%;">Fecha</th>
+                                    <th style="width: 25%;">Laboratorio</th>
+                                    <th class="text-center" style="width: 20%;">Equipos</th>
+                                    <th style="width: 25%;">Inspector</th>
+                                    <th class="text-center" style="width: 15%;">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var session in Model.Sessions)
+                                {
+                                    <tr>
+                                        <td class="text-center">
+                                            <span class="text-dark font-weight-bold">@session.Date.ToString("dd/MM/yyyy")</span>
+                                        </td>
+                                        <td>
+                                            <span class="font-weight-bold text-dark">@session.LaboratoryName</span>
+                                        </td>
+                                        <td class="text-center">
+                                            <span class="badge badge-primary px-3 py-1 mr-1">@session.TotalEquipments equipos</span>
+                                            @if (session.BadCount > 0)
+                                            {
+                                                <span class="badge badge-danger px-3 py-1">@session.BadCount malos</span>
+                                            }
+                                        </td>
+                                        <td>
+                                            <div class="small text-dark font-weight-bold">@session.InspectorName</div>
+                                        </td>
+                                        <td class="text-center">
+                                            <a asp-page="./Details"
+                                               asp-route-labId="@session.LaboratoryId"
+                                               asp-route-date="@session.Date.ToString("yyyy-MM-dd")"
+                                               class="btn btn-sm btn-outline-info btn-rounded shadow-sm" title="Ver Sesión">
+                                                <i class="fas fa-search-plus mr-1"></i> Ver Sesión
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+
+                    var pager = PagerModel.From(Model.Sessions, new Dictionary<string, string?> { ["filterLaboratoryId"] = Model.FilterLaboratoryId?.ToString() }, itemLabel: "sesiones");
+                    <partial name="_Pager" model="pager" />
+                }
+
+
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <style>
+        .v-middle td {
+            vertical-align: middle !important;
+        }
+
+        .uppercase {
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .drop-shadow {
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.05));
+        }
+
+        .italic {
+            font-style: italic;
+        }
+
+        .opacity-2 {
+            opacity: 0.2;
+        }
+    </style>
+}

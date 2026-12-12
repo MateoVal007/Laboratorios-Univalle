@@ -1,0 +1,1516 @@
+@page
+@model IndexModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Asistente de mantenimiento";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    var isCorrective = (bool)(ViewData["IsCorrective"] ?? false);
+    // Los pasos de verificación, registros y cierres los completa el área de mantenimiento (roles Administrator/SuperAdmin).
+    var isAdminUser = User.IsInRole(AuthorizationHelper.RoleAdministrator) || User.IsInRole(AuthorizationHelper.RoleSuperAdmin);
+    var steps = isCorrective
+        ? new[] { "PROGRESO", "SOLICITUD", "MANTENIMIENTO", "SALIDA", "CIERRE", "COMPRA", "COMPLETADO" }
+        : new[] { "PROGRESO", "VERIFICACIÓN", "SOLICITUD", "MANTENIMIENTO", "SALIDA", "CIERRE", "COMPRA", "COMPLETADO" };
+
+    var stepIcons = isCorrective
+        ? new[] { "fa-chart-pie", "fa-clipboard-list", "fa-wrench", "fa-truck-loading", "fa-history", "fa-dollar-sign", "fa-flag-checkered" }
+        : new[] { "fa-chart-pie", "fa-clipboard-check", "fa-clipboard-list", "fa-wrench", "fa-truck-loading", "fa-history", "fa-dollar-sign", "fa-flag-checkered" };
+
+    // Variables para paginación de Step 7 (Completados)
+    var completedBaseUrl = $"?ShowWizard=true&Step=7&ManagementId={Model.ManagementId}";
+    if (Model.SelectedLabId.HasValue) { completedBaseUrl += $"&SelectedLabId={Model.SelectedLabId}"; }
+    if (Model.FocusPlanId.HasValue) { completedBaseUrl += $"&FocusPlanId={Model.FocusPlanId}"; }
+    if (!string.IsNullOrEmpty(Model.SearchTerm)) { completedBaseUrl += $"&SearchTerm={Uri.EscapeDataString(Model.SearchTerm)}"; }
+    if (!string.IsNullOrEmpty(Model.SerialNumberFilter)) { completedBaseUrl += $"&SerialNumberFilter={Uri.EscapeDataString(Model.SerialNumberFilter)}"; }
+    if (!string.IsNullOrEmpty(Model.InventoryNumberFilter)) { completedBaseUrl += $"&InventoryNumberFilter={Uri.EscapeDataString(Model.InventoryNumberFilter)}"; }
+    var completedTotalPages = (int)Math.Ceiling((double)Model.CompletedTotalItems / 5.0);
+    var hasWizardFilters = Model.SelectedLabId.HasValue
+        || !string.IsNullOrWhiteSpace(Model.SearchTerm)
+        || !string.IsNullOrWhiteSpace(Model.SerialNumberFilter)
+        || !string.IsNullOrWhiteSpace(Model.InventoryNumberFilter);
+    var wizardResultCount = Model.Step switch
+    {
+        0 => Model.ActiveTotalItems,
+        1 => Model.Step1TotalItems,
+        2 => Model.Step2TotalItems,
+        3 => Model.Step3TotalItems,
+        4 => Model.Step4TotalItems,
+        5 => Model.Step5TotalItems,
+        6 => Model.Step6TotalItems,
+        7 => Model.CompletedTotalItems,
+        _ => 0
+    };
+    var focusedPhaseLabel = Model.FocusedPlan?.CurrentPhase switch
+    {
+        WizardPhase.Verification => "Verificación de equipos",
+        WizardPhase.TechnicalRequest => "Solicitud de servicio técnico",
+        WizardPhase.Maintenance => "Registro de mantenimiento",
+        WizardPhase.Exit => "Salida de equipos",
+        WizardPhase.Kardex => "Cierre del mantenimiento",
+        WizardPhase.Disbursement => "Solicitud de compra",
+        _ => "Sin fase"
+    };
+}
+
+@section Styles {
+    <style>
+        /* Modern Design System - Inspired by React Layout */
+        :root {
+            --primary-univalle: #4154f1; /* NiceAdmin Primary */
+            --success-soft: #eafaf1;
+            --danger-soft: #f9ebeb;
+            --warning-soft: #fef9e7;
+            --info-soft: #e8f4fd;
+            --slate-text: #444444;
+            --slate-muted: #899bbd;
+        }
+
+        /* Hero Header */
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 2rem;
+        }
+
+        .header-title h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--slate-900);
+            letter-spacing: -0.025em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .management-badge {
+            font-size: 0.65rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 2px 8px;
+            background: var(--slate-900);
+            color: white;
+            border-radius: 6px;
+        }
+
+        /* Chart Cards */
+        .chart-card {
+            background: white;
+            border-radius: 16px;
+            border: 1px solid var(--slate-200);
+            padding: 1.25rem;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .chart-card:hover {
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.04);
+        }
+
+        .chart-card h3 {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--slate-500);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 1rem;
+        }
+
+        .chart-container {
+            height: 160px;
+            width: 100%;
+            position: relative;
+        }
+
+        /* Progress Rings / Center Text */
+        .chart-center-text {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+
+        .chart-center-text .percent {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: var(--slate-800);
+            line-height: 1;
+        }
+
+        .chart-center-text .label {
+            font-size: 0.6rem;
+            font-weight: 700;
+            color: var(--slate-400);
+            text-transform: uppercase;
+        }
+
+        /* Buttons Premium */
+        .btn-premium-danger {
+            background-color: var(--danger-univalle);
+            color: white;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            height: 40px;
+            padding: 0 16px;
+            border: none;
+            transition: all 0.2s;
+        }
+
+        .btn-premium-danger:hover {
+            background-color: #C82333;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px rgba(220, 53, 69, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
+        .btn-premium-dark {
+            background-color: var(--slate-900);
+            color: white;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            height: 40px;
+            padding: 0 20px;
+            border: none;
+            transition: all 0.2s;
+        }
+
+        .btn-premium-dark:hover {
+            background-color: var(--slate-800);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 6px rgba(15, 23, 42, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
+        /* Filters Bar */
+        .filters-container {
+            background: white;
+            border: 1px solid var(--slate-100);
+            border-radius: 12px;
+            padding: 1rem 1.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 2rem;
+        }
+
+        .filter-label {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--slate-500);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .filter-button {
+            background: var(--slate-50);
+            border: 1px solid var(--slate-200);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.813rem;
+            font-weight: 600;
+            color: var(--slate-700);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s;
+        }
+
+        .filter-button:hover { background: var(--slate-100); }
+
+        .status-pill-group {
+            display: flex;
+            background: var(--slate-50);
+            padding: 3px;
+            border-radius: 10px;
+            border: 1px solid var(--slate-200);
+        }
+
+        .status-pill {
+            padding: 5px 12px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            border-radius: 8px;
+            color: var(--slate-500);
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .status-pill.active {
+            background: white;
+            color: var(--slate-800);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        }
+
+        /* Premium Gantt Table */
+        .premium-table-card {
+            background: white;
+            border-radius: 16px;
+            border: 1px solid var(--slate-200);
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+        }
+
+        .table-header {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--slate-100);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .table-header h2 {
+            font-size: 1.125rem;
+            font-weight: 700;
+            color: var(--slate-800);
+            margin: 0;
+        }
+
+        /* Gantt Table Styles */
+        .gantt-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .gantt-table thead th {
+            background: var(--slate-50);
+            padding: 0.75rem 1.5rem;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--slate-500);
+            letter-spacing: 0.05em;
+            text-align: left;
+            border-bottom: 2px solid var(--slate-200);
+        }
+
+        .gantt-table tbody td {
+            padding: 1rem 1.5rem;
+            border-bottom: 1px solid var(--slate-100);
+            vertical-align: middle;
+        }
+
+        .gantt-table tbody tr:hover {
+            background-color: rgba(248, 249, 250, 0.5);
+        }
+
+        .equipment-name {
+            font-weight: 700;
+            color: var(--blue-500);
+            text-decoration: none;
+        }
+
+        .equipment-name:hover { text-decoration: underline; }
+
+        .inventory-code {
+            font-size: 0.7rem;
+            color: var(--slate-400);
+            font-weight: 600;
+            margin-top: 2px;
+        }
+
+        .gantt-indicator {
+            height: 24px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.65rem;
+            font-weight: 800;
+            width: 100%;
+        }
+
+        .indicator-executed { background: rgba(40, 167, 69, 0.15); border: 1px solid rgba(40, 167, 69, 0.3); color: #28A745; }
+        .indicator-planned { background: rgba(255, 193, 7, 0.15); border: 1px solid rgba(255, 193, 7, 0.3); color: #856404; }
+        .indicator-placeholder { background: var(--slate-50); border: 1px solid var(--slate-100); opacity: 0.5; }
+
+        /* Sidebar Simulation */
+        #kardexSidebar {
+            position: fixed;
+            top: 0;
+            right: -400px;
+            width: 400px;
+            height: 100vh;
+            background: white;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.1);
+            z-index: 1050;
+            transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            padding: 2rem;
+            overflow-y: auto;
+        }
+
+        #kardexSidebar.open {
+            right: 0;
+        }
+
+        .sidebar-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(2px);
+            z-index: 1040;
+            display: none;
+        }
+
+        .sidebar-overlay.active { display: block; }
+
+        /* Custom Utilities for Premium Look */
+        .rounded-4 { border-radius: 1rem !important; }
+        .rounded-2xl { border-radius: 1.5rem !important; }
+        .text-xs-premium { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.025em; }
+
+        /* U-1: Reemplazo de Tailwind suelto */
+        .wizard-title     { font-size: 1.5rem; font-weight: 800; color: #012970; }
+        .wizard-subtitle  { font-size: 0.85rem; color: var(--slate-muted); }
+        .step-stack       { display: flex; flex-direction: column; gap: 0.75rem; }
+        .wiz-rounded-top  { border-radius: 1rem 1rem 0 0; }
+        .wiz-rounded-bot  { border-radius: 0 0 1rem 1rem; }
+        .min-h-500        { min-height: 500px; }
+        
+        /* U-2: Íconos y badges de fase (reemplazo de inline) */
+        .phase-icon {
+            width: 44px; height: 44px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            margin: 0 auto 0.5rem;
+        }
+        .phase-icon--blue   { background: #eff6ff; color: #3b82f6; }
+        .phase-icon--purple { background: #f5f3ff; color: #8b5cf6; }
+        .phase-icon--amber  { background: #fffbeb; color: #f59e0b; }
+        .phase-icon--red    { background: #fef2f2; color: #ef4444; }
+        .phase-icon--green  { background: #d1fae5; color: #10b981; }
+        .phase-icon--slate  { background: #f1f5f9; color: #64748b; }
+
+        .phase-card {
+            border: none; border-radius: 1rem; padding: 1.25rem;
+            text-align: center; height: 100%; transition: transform 0.2s;
+            text-decoration: none !important; display: block;
+        }
+        .phase-card:hover { transform: translateY(-3px); }
+        .phase-card h6 { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 0.5rem; }
+        .phase-card h2 { font-size: 1.8rem; font-weight: 800; margin: 0; }
+
+        /* Wizard Stepper Redesign */
+        .wizard-stepper {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            position: relative;
+            padding: 0 8px;
+        }
+        .wizard-stepper::before {
+            content: '';
+            position: absolute;
+            top: 24px;
+            left: 48px;
+            right: 48px;
+            height: 3px;
+            background: #e2e8f0;
+            z-index: 0;
+            border-radius: 3px;
+        }
+        .step-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            flex: 1;
+            text-decoration: none !important;
+        }
+        .step-circle {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            transition: all 0.3s ease;
+            position: relative;
+            z-index: 2;
+        }
+        .step-circle.completed {
+            background: #10b981;
+            color: white;
+            border: 2px solid #10b981;
+        }
+        .step-circle.active {
+            background: #2563eb;
+            color: white;
+            border: 2px solid #2563eb;
+            box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.15);
+            animation: step-pulse 2s infinite;
+        }
+        .step-circle.pending {
+            background: white;
+            color: #94a3b8;
+            border: 2px solid #e2e8f0;
+        }
+        .step-label {
+            margin-top: 10px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.02em;
+            color: #64748b;
+            text-align: center;
+            line-height: 1.2;
+            max-width: 100px;
+            white-space: nowrap;
+        }
+        .step-label.active {
+            color: #1e293b;
+        }
+        .step-label.completed {
+            color: #10b981;
+        }
+        .step-connector-right {
+            position: absolute;
+            top: 24px;
+            left: 50%;
+            width: 100%;
+            height: 3px;
+            z-index: 0;
+            border-radius: 3px;
+        }
+        .step-connector-right.completed {
+            background: #10b981;
+        }
+        .step-connector-right.pending {
+            background: #e2e8f0;
+        }
+        @@keyframes step-pulse {
+            0% { box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.15); }
+            50% { box-shadow: 0 0 0 10px rgba(37, 99, 235, 0.08); }
+            100% { box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.15); }
+        }
+        @@media (max-width: 768px) {
+            .step-circle { width: 36px; height: 36px; font-size: 0.9rem; }
+            .step-label { font-size: 0.6rem; max-width: 60px; }
+            .wizard-stepper::before { top: 18px; left: 36px; right: 36px; }
+            .step-connector-right { top: 18px; }
+        }
+
+        /* Wizard Filter Panel */
+        .wizard-filter-panel {
+            background: #f8fafc;
+            border-left: 4px solid #3b82f6;
+            border-radius: 0 12px 12px 0;
+        }
+        .wizard-filter-panel .form-control {
+            border-radius: 8px;
+            border: 1.5px solid #e2e8f0;
+            font-weight: 500;
+            color: #334155;
+            height: 40px;
+        }
+        .wizard-filter-panel .form-control:focus {
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+    </style>
+}
+
+<div>
+
+    @if (!Model.ShowWizard)
+    {
+        @* La redirección del inicio se resuelve en el servidor (IndexModel.OnGetAsync):
+           el Supervisor va a planificación y el administrador con gestión activa al panel de su gestión.
+           Aquí solo queda el estado vacío del administrador sin gestión activa. *@
+        if (Model.ActiveManagement == null)
+        {
+            <!-- FALLBACK GLOBAL DASHBOARD -->
+            <div class="animate-in fade-in duration-500 d-flex flex-column justify-content-center align-items-center text-center p-5" style="min-height: 60vh; background: white; border-radius: 16px; border: 1px solid var(--slate-200); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
+                <div class="mb-4">
+                    <i class="fas fa-folder-open text-primary opacity-25" style="font-size: 5rem; color: #3B82F6 !important;"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800 mb-2">No hay ninguna gestión activa</h2>
+                <p class="text-slate-500 mb-4 max-w-md">Debe crear o activar una gestión de mantenimiento para registrar mantenimientos, analizar datos y utilizar el flujo de procesos.</p>
+
+                @if (isAdminUser)
+                {
+                    <div class="d-flex gap-3 mt-2">
+                        <a asp-page="/Managements/Create" class="btn btn-primary rounded-pill px-4 shadow-sm" style="background: #3B82F6; border: none;">
+                            <i class="fas fa-plus mr-2"></i> Crear Gestión
+                        </a>
+                        <a asp-page="/Managements/Index" class="btn btn-light border-slate-200 rounded-pill px-4 shadow-sm">
+                            <i class="fas fa-table mr-2"></i> Ver Gestiones
+                        </a>
+                    </div>
+                }
+            </div>
+        }
+    }
+    else
+    {
+        <!-- [KEEP WIZARD LOGIC AS IS] -->
+        <div class="row min-h-500 align-items-center" style="font-family: 'Inter', sans-serif;">
+            <!-- Flecha Anterior (Left Sidebar Style) -->
+            <div class="col-2 col-md-1 d-flex justify-content-center">
+                @if (Model.Step <= 7) {
+                    <form method="post" asp-page-handler="PreviousStep" class="w-100 text-center">
+                        <input type="hidden" asp-for="Step" />
+                        <input type="hidden" asp-for="SelectedLabId" />
+                        <input type="hidden" asp-for="ManagementId" />
+                        <input type="hidden" asp-for="FocusPlanId" />
+                        <input type="hidden" asp-for="SearchTerm" />
+                        <input type="hidden" asp-for="SerialNumberFilter" />
+                        <input type="hidden" asp-for="InventoryNumberFilter" />
+                        <button type="submit" class="btn btn-light rounded-circle shadow-sm hover-float @(Model.Step == 0 ? "invisible" : "")" style="width: 50px; height: 50px; border: 1.5px solid #e2e8f0; padding:0; display:inline-flex; align-items:center; justify-content:center; transition: all 0.2s ease;">
+                            <i class="fas fa-chevron-left text-primary" style="font-size: 1.2rem;"></i>
+                        </button>
+                    </form>
+                }
+            </div>
+
+            <div class="col-8 col-md-10">
+                <div class="card shadow-lg border-0 w-100" style="border-radius: 16px;">
+                    <div class="card-header d-flex justify-content-between align-items-center py-3" style="background-color: #0f172a; border-top-left-radius: 16px; border-top-right-radius: 16px;">
+                        <h5 class="m-0 font-weight-bold text-white" style="font-family: 'Inter', sans-serif; font-weight: 800;">
+                            <i class="fas fa-magic mr-2 text-primary"></i>@(isCorrective ? "Mantenimiento correctivo" : "Mantenimiento preventivo")
+                            @if (Model.FocusPlanId.HasValue) { <span class="text-info"> — Atendiendo Equipo</span> }
+                        </h5>
+                        @if (Model.FocusPlanId.HasValue)
+                        {
+                            <a href="?ShowWizard=true&Step=@Model.Step&ManagementId=@ViewData["ManagementId"]" class="btn btn-outline-light btn-sm font-weight-bold rounded-pill px-3">Finalizar Atención</a>
+                        }
+                        else
+                        {
+                            <a asp-page="/Index" asp-route-ShowWizard="false" asp-route-ManagementId="@ViewData["ManagementId"]" class="btn btn-outline-light btn-sm font-weight-bold rounded-pill px-3">Finalizar asistente</a>
+                        }
+                    </div>
+
+                    @if (Model.FocusPlanId.HasValue && Model.FocusedPlan != null)
+                    {
+                        <div class="d-flex justify-content-between align-items-center px-4 py-2" style="background: linear-gradient(135deg, #dbeafe, #eff6ff); border-bottom: 2px solid #3b82f6;">
+                            <div>
+                                <i class="fas fa-crosshairs mr-2 text-primary"></i>
+                                <strong class="text-dark">@Model.FocusedPlan.EquipmentUnit?.Equipment?.Name</strong>
+                                <span class="badge badge-primary ml-2">INV-@Model.FocusedPlan.EquipmentUnit?.InventoryNumber</span>
+                                <span class="badge badge-light ml-2 border">@Model.FocusedPlan.EquipmentUnit?.Laboratory?.Name</span>
+                            </div>
+                            <span class="badge badge-info px-3 py-2">Fase: @focusedPhaseLabel</span>
+                        </div>
+                    }
+
+                    <div class="card-body p-0">
+                        <!-- Wizard Filter Panel -->
+                        <div class="wizard-filter-panel p-3 mb-0 border-bottom">
+                            <form method="get" data-live-filter-form>
+                                <input type="hidden" name="ShowWizard" value="true" />
+                                <input type="hidden" name="Step" value="@Model.Step" />
+                                <input type="hidden" name="ManagementId" value="@ViewData["ManagementId"]" />
+                                @if (Model.FocusPlanId.HasValue) { <input type="hidden" name="FocusPlanId" value="@Model.FocusPlanId" /> }
+
+                                <label for="wizardSearchTerm" class="sr-only">Buscar por nombre, marca o código</label>
+                                <div class="input-group mb-3">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                                    </div>
+                                    <input id="wizardSearchTerm" type="search" name="SearchTerm" value="@Model.SearchTerm"
+                                           class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.SearchTerm) ? "border-info" : "")"
+                                           placeholder="Buscar por nombre, marca o código"
+                                           autocomplete="off"
+                                           data-live-filter-search />
+                                </div>
+
+                                <div class="d-flex flex-wrap align-items-center border-top pt-3">
+                                    <div class="input-group mr-2 mb-2" style="max-width: 190px;">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text bg-white border-right-0"><i class="fas fa-fingerprint text-muted"></i></span>
+                                        </div>
+                                        <input type="search" name="SerialNumberFilter" value="@Model.SerialNumberFilter"
+                                               class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.SerialNumberFilter) ? "border-info" : "")"
+                                               aria-label="Número de serie"
+                                               placeholder="N° de serie"
+                                               autocomplete="off"
+                                               data-live-filter-search />
+                                    </div>
+
+                                    <div class="input-group mr-2 mb-2" style="max-width: 190px;">
+                                        <div class="input-group-prepend">
+                                            <span class="input-group-text bg-white border-right-0"><i class="fas fa-barcode text-muted"></i></span>
+                                        </div>
+                                        <input type="search" name="InventoryNumberFilter" value="@Model.InventoryNumberFilter"
+                                               class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.InventoryNumberFilter) ? "border-info" : "")"
+                                               aria-label="Número de inventario"
+                                               placeholder="N° de inventario"
+                                               autocomplete="off"
+                                               data-live-filter-search />
+                                    </div>
+
+                                    <select name="SelectedLabId"
+                                            asp-items="Model.LaboratoriesList"
+                                            class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                                            aria-label="Laboratorio"
+                                            data-live-filter-control>
+                                        <option value="">Laboratorio</option>
+                                    </select>
+
+                                    @if (hasWizardFilters)
+                                    {
+                                        <a href="?ShowWizard=true&Step=@Model.Step&ManagementId=@ViewData["ManagementId"]@(Model.FocusPlanId.HasValue ? $"&FocusPlanId={Model.FocusPlanId}" : "")" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                                            <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                        </a>
+                                    }
+
+                                    <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                                        <strong class="text-dark">@wizardResultCount</strong> activo(s)
+                                    </span>
+                                </div>
+                            </form>
+                        </div>
+
+                        <partial name="_PageHelp" model='"Wizard"' />
+                        <!-- Wizard Stepper -->
+                        <div class="bg-light border-bottom p-4">
+                            <div class="wizard-stepper">
+                                @for (int i = 0; i < steps.Length; i++)
+                                {
+                                    var stepNum = isCorrective && i > 0 ? i + 1 : i;
+                                    var isActive = Model.Step >= stepNum;
+                                    var isCurrent = Model.Step == stepNum;
+                                    var isCompleted = Model.Step > stepNum;
+
+                                    <div class="step-item">
+                                        @if (i < steps.Length - 1) {
+                                            var connectorActive = Model.Step >= stepNum;
+                                            <div class="step-connector-right @(connectorActive ? "completed" : "pending")"></div>
+                                        }
+                                        <div class="step-circle @(isCompleted ? "completed" : isCurrent ? "active" : "pending")">
+                                            @if (isCompleted) {
+                                                <i class="fas fa-check"></i>
+                                            } else {
+                                                <i class="fas @stepIcons[i]"></i>
+                                            }
+                                        </div>
+                                        <span class="step-label @(isCurrent ? "active" : isCompleted ? "completed" : "")">@steps[i]</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Step Content -->
+                        <div class="p-4 min-h-500">
+                            @if (Model.Step == 0)
+                            {
+                                @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                    Title = "Paso 0: Avance por laboratorio",
+                                    Description = "Visualiza el estado global de todos los equipos del laboratorio.",
+                                    EmptyMessage = "Selecciona un laboratorio para ver el avance.",
+                                    Plans = Model.ActivePlans,
+                                    StepIndex = 0,
+                                    LaboratoriesList = Model.LaboratoriesList,
+                                    StatusLabel = "Seguimiento",
+                                    BorderClass = "border-slate",
+                                    CurrentPage = Model.CurrentPage,
+                                    TotalPages = (int)Math.Ceiling((double)Model.ActiveTotalItems / 5.0),
+                                    TotalItems = Model.ActiveTotalItems,
+                                    PageSize = 5,
+                                    SearchTerm = Model.SearchTerm,
+                                    SerialNumberFilter = Model.SerialNumberFilter,
+                                    InventoryNumberFilter = Model.InventoryNumberFilter,
+                                    SelectedLabId = Model.SelectedLabId,
+                                    ManagementId = Model.ManagementId,
+                                    FocusPlanId = Model.FocusPlanId
+                                })
+                            }
+                            else if (Model.Step == 1 && !isCorrective)
+                            {
+                                var step1BaseUrl = $"?ShowWizard=true&Step=1&ManagementId={Model.ManagementId}";
+                                if (Model.FocusPlanId.HasValue) { step1BaseUrl += $"&FocusPlanId={Model.FocusPlanId}"; }
+                                if (!string.IsNullOrEmpty(Model.SearchTerm)) { step1BaseUrl += $"&SearchTerm={Uri.EscapeDataString(Model.SearchTerm)}"; }
+                                if (!string.IsNullOrEmpty(Model.SerialNumberFilter)) { step1BaseUrl += $"&SerialNumberFilter={Uri.EscapeDataString(Model.SerialNumberFilter)}"; }
+                                if (!string.IsNullOrEmpty(Model.InventoryNumberFilter)) { step1BaseUrl += $"&InventoryNumberFilter={Uri.EscapeDataString(Model.InventoryNumberFilter)}"; }
+
+                                var step1PageSize = IndexModel.Step1PageSize;
+                                var step1TotalPages = Model.Step1LabTotalPages;
+                                var step1Current = Model.CurrentPage;
+                                var step1TotalItems = Model.Step1Labs.Count;
+                                var step1PagedLabs = Model.Step1Labs.Skip((step1Current - 1) * step1PageSize).Take(step1PageSize).ToList();
+
+                                @if (Model.FocusPlanId.HasValue)
+                                {
+                                    @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                        Title = "Paso 1: Verificación de equipos",
+                                        Description = "Consulta la verificación registrada para este equipo.",
+                                        EmptyMessage = "Este equipo todavía no tiene la verificación registrada.",
+                                        EmptyIcon = "fas fa-clipboard-check",
+                                        Plans = Model.Step1Plans,
+                                        StepIndex = 1,
+                                        ActionPage = string.Empty,
+                                        ActionLabel = string.Empty,
+                                        ActionClass = "btn-info",
+                                        StatusLabel = "Verificación del equipo",
+                                        ShowFailCount = true,
+                                        LaboratoriesList = Model.LaboratoriesList,
+                                        BorderClass = "border-info",
+                                        CurrentPage = Model.CurrentPage,
+                                        TotalPages = (int)Math.Ceiling((double)Model.Step1TotalItems / 5.0),
+                                        TotalItems = Model.Step1TotalItems,
+                                        PageSize = 5,
+                                        SearchTerm = Model.SearchTerm,
+                                        SerialNumberFilter = Model.SerialNumberFilter,
+                                        InventoryNumberFilter = Model.InventoryNumberFilter,
+                                        SelectedLabId = Model.SelectedLabId,
+                                        ManagementId = Model.ManagementId,
+                                        FocusPlanId = Model.FocusPlanId
+                                    })
+                                }
+                                else
+                                {
+                                <div class="d-flex justify-content-between align-items-center mb-4" style="font-family: 'Inter', sans-serif;">
+                                    <div>
+                                        <h3 class="wizard-title text-dark mb-1" style="font-weight: 900; color: #0f172a !important;">Paso 1: Verificación de equipos</h3>
+                                        <p class="wizard-subtitle mb-0" style="font-weight: 500; color: #64748b;">Seleccione un laboratorio para verificar sus equipos en forma masiva.</p>
+                                    </div>
+                                </div>
+
+                                @if (!Model.Step1Labs.Any())
+                                {
+                                    <div class="border-2 border-dashed rounded p-5 text-center text-slate-400 bg-slate-50" style="border-radius: 12px !important;">
+                                        <i class="fas fa-clipboard-check text-3xl mb-3 opacity-25 d-block"></i>
+                                        <span style="font-weight: 500;">No hay equipos pendientes de verificación.</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="step-stack" style="font-family: 'Inter', sans-serif;">
+                                        @foreach (var lab in step1PagedLabs)
+                                        {
+                                            <div class="chart-card d-flex justify-content-between align-items-center py-3 px-4 mb-3 premium-card border-start border-4 border-primary" style="background: #ffffff; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); transition: transform 0.2s, box-shadow 0.2s;">
+                                                <div class="d-flex align-items-center flex-grow-1 min-width-0 mr-3">
+                                                    <div class="rounded-circle d-flex align-items-center justify-content-center mr-3 flex-shrink-0" style="width: 44px; height: 44px; background: rgba(23, 125, 239, 0.1);">
+                                                        <i class="fas fa-flask text-primary"></i>
+                                                    </div>
+                                                    <div class="min-width-0">
+                                                        <h5 class="font-weight-bold text-dark mb-0 text-truncate" style="font-size: 1rem;">@lab.LabName</h5>
+                                                        <span class="text-muted small" style="font-size: 0.78rem;">
+                                                            @(lab.PendingCount == 1 ? "1 equipo pendiente" : $"{lab.PendingCount} equipos pendientes")
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                <div class="d-flex align-items-center flex-shrink-0">
+                                                    <span class="badge badge-primary badge-pill px-3 py-2 font-weight-bold mr-3">@lab.PendingCount</span>
+                                                    @if (isAdminUser)
+                                                    {
+                                                        <a asp-page="/Verifications/MassCreate"
+                                                           asp-route-isWizard="true"
+                                                           asp-route-labId="@lab.LabId"
+                                                           asp-route-managementId="@ViewData["ManagementId"]"
+                                                           class="btn btn-info btn-rounded shadow-sm font-weight-bold px-4">
+                                                            <i class="fas fa-clipboard-check mr-2"></i> Verificar
+                                                        </a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="text-muted small">Este paso lo completa el área de mantenimiento</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        }
+                                    </div>
+
+                                    @if (step1TotalPages > 1)
+                                    {
+                                        <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+                                            <span class="text-muted small">
+                                                Mostrando @(((step1Current - 1) * step1PageSize) + 1)-@Math.Min(step1Current * step1PageSize, step1TotalItems) de @step1TotalItems laboratorios
+                                            </span>
+                                            <nav aria-label="Paginación de verificación">
+                                                <ul class="pagination pagination-sm mb-0">
+                                                    <li class="page-item @(step1Current <= 1 ? "disabled" : "")">
+                                                        <a class="page-link" href="@(step1BaseUrl)&CurrentPage=@(step1Current - 1)" aria-label="Anterior">
+                                                            <span aria-hidden="true"><i class="fas fa-chevron-left"></i></span>
+                                                        </a>
+                                                    </li>
+                                                    @{
+                                                        var pageNumbers = new List<int>();
+                                                        var total = step1TotalPages;
+                                                        var current = step1Current;
+                                                        if (total <= 9)
+                                                        {
+                                                            for (int p = 1; p <= total; p++) { pageNumbers.Add(p); }
+                                                        }
+                                                        else if (current <= 5)
+                                                        {
+                                                            for (int p = 1; p <= 5; p++) { pageNumbers.Add(p); }
+                                                            pageNumbers.Add(-1);
+                                                            pageNumbers.Add(total);
+                                                        }
+                                                        else if (current >= total - 4)
+                                                        {
+                                                            pageNumbers.Add(1);
+                                                            pageNumbers.Add(-1);
+                                                            for (int p = total - 4; p <= total; p++) { pageNumbers.Add(p); }
+                                                        }
+                                                        else
+                                                        {
+                                                            pageNumbers.Add(1);
+                                                            pageNumbers.Add(-1);
+                                                            for (int p = current - 2; p <= current + 2; p++) { pageNumbers.Add(p); }
+                                                            pageNumbers.Add(-1);
+                                                            pageNumbers.Add(total);
+                                                        }
+                                                    }
+                                                    @foreach (var p in pageNumbers)
+                                                    {
+                                                        if (p == -1)
+                                                        {
+                                                            <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                                                        }
+                                                        else
+                                                        {
+                                                            <li class="page-item @(p == step1Current ? "active" : "")">
+                                                                <a class="page-link" href="@(step1BaseUrl)&CurrentPage=@p">@p</a>
+                                                            </li>
+                                                        }
+                                                    }
+                                                    <li class="page-item @(step1Current >= step1TotalPages ? "disabled" : "")">
+                                                        <a class="page-link" href="@(step1BaseUrl)&CurrentPage=@(step1Current + 1)" aria-label="Siguiente">
+                                                            <span aria-hidden="true"><i class="fas fa-chevron-right"></i></span>
+                                                        </a>
+                                                    </li>
+                                                </ul>
+                                            </nav>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="text-center mt-3">
+                                            <span class="text-muted small">Mostrando @Math.Min(step1PageSize, step1TotalItems) de @step1TotalItems laboratorio(s)</span>
+                                        </div>
+                                    }
+                                }
+                                }
+                            }
+                            else if (Model.Step == 2)
+                            {
+                                @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                    Title = "Paso 2: Solicitud de servicio técnico",
+                                    Description = "Genera la solicitud para equipos con fallas detectadas.",
+                                    EmptyMessage = "No hay equipos pendientes de solicitud de servicio.",
+                                    Plans = Model.Step2Plans,
+                                    StepIndex = 2,
+                                    ActionPage = "/Requests/Create",
+                                    ActionLabel = "Registrar solicitud",
+                                    ActionClass = "btn-warning",
+                                    StatusLabel = "Requiere Atención",
+                                    ShowFailCount = true,
+                                    LaboratoriesList = Model.LaboratoriesList,
+                                    BorderClass = "border-warning",
+                                    CurrentPage = Model.CurrentPage,
+                                    TotalPages = (int)Math.Ceiling((double)Model.Step2TotalItems / 5.0),
+                                    TotalItems = Model.Step2TotalItems,
+                                    PageSize = 5,
+                                    SearchTerm = Model.SearchTerm,
+                                    SerialNumberFilter = Model.SerialNumberFilter,
+                                    InventoryNumberFilter = Model.InventoryNumberFilter,
+                                    SelectedLabId = Model.SelectedLabId,
+                                    ManagementId = Model.ManagementId,
+                                    FocusPlanId = Model.FocusPlanId
+                                })
+                                @if (Model.ActiveManagement?.Type == ManagementType.Corrective)
+                                {
+                                    <div class="text-center mt-4">
+                                        <a asp-page="/Requests/Create"
+                                           asp-route-isWizard="true"
+                                           asp-route-managementId="@(Model.ActiveManagement?.Id)"
+                                           class="btn btn-warning btn-rounded px-5 shadow-sm font-weight-bold py-3 text-dark">
+                                            <i class="fas fa-exclamation-triangle mr-2"></i> Reportar nueva falla
+                                        </a>
+                                    </div>
+                                }
+                            }
+                            else if (Model.Step == 3)
+                            {
+                                @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                    Title = "Paso 3: Registro de mantenimiento",
+                                    Description = "Registra el acta de mantenimiento realizado.",
+                                    EmptyMessage = "Sin equipos listos para mantenimiento.",
+                                    Plans = Model.Step3Plans,
+                                    StepIndex = 3,
+                                    ActionPage = isAdminUser ? "/Maintenances/Create" : string.Empty,
+                                    ActionLabel = isAdminUser ? "Registrar mantenimiento" : string.Empty,
+                                    // «Continuar mantenimiento» + línea «Mantenimiento #N · estado» si ya hay uno sin finalizar.
+                                    // (sin ActionPage, p. ej. no administradores, el botón no se dibuja)
+                                    ActionLabelSelector = WizardStepViewModel.MaintenanceStepActionLabel,
+                                    CardDetailSelector = WizardStepViewModel.MaintenanceStepDetail,
+                                    ActionClass = "btn-success",
+                                    StatusLabel = "En Mantenimiento",
+                                    LaboratoriesList = Model.LaboratoriesList,
+                                    BorderClass = "border-success",
+                                    CurrentPage = Model.CurrentPage,
+                                    TotalPages = (int)Math.Ceiling((double)Model.Step3TotalItems / 5.0),
+                                    TotalItems = Model.Step3TotalItems,
+                                    PageSize = 5,
+                                    SearchTerm = Model.SearchTerm,
+                                    SerialNumberFilter = Model.SerialNumberFilter,
+                                    InventoryNumberFilter = Model.InventoryNumberFilter,
+                                    SelectedLabId = Model.SelectedLabId,
+                                    ManagementId = Model.ManagementId,
+                                    FocusPlanId = Model.FocusPlanId
+                                })
+                                @if (!isAdminUser)
+                                {
+                                    <p class="text-muted small text-center mt-3 mb-0">
+                                        <i class="fas fa-info-circle mr-1"></i> Este paso lo completa el área de mantenimiento
+                                    </p>
+                                }
+                            }
+                            else if (Model.Step == 4)
+                            {
+                                @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                    Title = "Paso 4: Salida de equipos",
+                                    Description = "Registra la salida temporal por laboratorio en una sola sesión masiva.",
+                                    EmptyMessage = "No hay equipos pendientes de salida externa.",
+                                    Plans = Model.Step4Plans,
+                                    StepIndex = 4,
+                                    ActionPage = string.Empty,
+                                    ActionLabel = string.Empty,
+                                    ActionClass = "btn-primary",
+                                    StatusLabel = "Pendiente Salida",
+                                    LaboratoriesList = Model.LaboratoriesList,
+                                    BorderClass = "border-primary",
+                                    CurrentPage = Model.CurrentPage,
+                                    TotalPages = (int)Math.Ceiling((double)Model.Step4TotalItems / 5.0),
+                                    TotalItems = Model.Step4TotalItems,
+                                    PageSize = 5,
+                                    SearchTerm = Model.SearchTerm,
+                                    SerialNumberFilter = Model.SerialNumberFilter,
+                                    InventoryNumberFilter = Model.InventoryNumberFilter,
+                                    SelectedLabId = Model.SelectedLabId,
+                                    ManagementId = Model.ManagementId,
+                                    FocusPlanId = Model.FocusPlanId
+                                })
+                                @if (Model.Step4Plans.Any() && isAdminUser)
+                                {
+                                    <div class="text-center mt-4 p-4 rounded shadow-sm" style="background:#fff7ed; border:1px solid #fed7aa;">
+                                        <p class="font-weight-bold mb-3" style="color:#9a3412;">
+                                            <i class="fas fa-info-circle mr-1"></i>
+                                            La salida de equipos se registra únicamente en modo masivo por laboratorio.
+                                        </p>
+                                        <a asp-page="/Departures/MassCreate"
+                                           asp-route-isWizard="true"
+                                           asp-route-labId="@(Model.SelectedLabId)"
+                                           asp-route-managementId="@(ViewData["ManagementId"])"
+                                           class="btn btn-warning btn-rounded px-5 shadow-sm font-weight-bold py-3 text-dark">
+                                            <i class="fas fa-layer-group mr-2"></i> Registrar salida de equipos
+                                        </a>
+                                    </div>
+                                }
+                                else if (Model.Step4Plans.Any() && !isAdminUser)
+                                {
+                                    <p class="text-muted small text-center mt-4 mb-0">
+                                        <i class="fas fa-info-circle mr-1"></i> Este paso lo completa el área de mantenimiento
+                                    </p>
+                                }
+                            }
+                            else if (Model.Step == 5)
+                            {
+                                @if (isAdminUser)
+                                {
+                                    @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                        Title = "Paso 5: Cierre del mantenimiento",
+                                        Description = "Completa los datos del mantenimiento y cierra el ciclo técnico del equipo.",
+                                        EmptyMessage = "No hay equipos pendientes de cierre de mantenimiento en este laboratorio.",
+                                        Plans = Model.Step5Plans,
+                                        StepIndex = 5,
+                                        ActionPage = "/Kardex/Create",
+                                        ActionLabel = "Cerrar mantenimiento",
+                                        ActionClass = "btn-info",
+                                        StatusLabel = "Cierre Técnico",
+                                        LaboratoriesList = Model.LaboratoriesList,
+                                        BorderClass = "border-info",
+                                        CurrentPage = Model.CurrentPage,
+                                        TotalPages = (int)Math.Ceiling((double)Model.Step5TotalItems / 5.0),
+                                        TotalItems = Model.Step5TotalItems,
+                                        PageSize = 5,
+                                        SearchTerm = Model.SearchTerm,
+                                        SerialNumberFilter = Model.SerialNumberFilter,
+                                        InventoryNumberFilter = Model.InventoryNumberFilter,
+                                        SelectedLabId = Model.SelectedLabId,
+                                        ManagementId = Model.ManagementId,
+                                        FocusPlanId = Model.FocusPlanId
+                                    })
+                                }
+                                else
+                                {
+                                    @* El cierre del mantenimiento (Kardex) es del área de mantenimiento: el Supervisor solo consulta el avance. *@
+                                    <div class="border-2 border-dashed rounded p-5 text-center text-slate-400 bg-slate-50" style="border-radius: 12px !important;">
+                                        <i class="fas fa-clipboard-check text-3xl mb-3 opacity-25 d-block"></i>
+                                        <span style="font-weight: 500;">Este paso lo completa el área de mantenimiento</span>
+                                    </div>
+                                }
+                            }
+                            else if (Model.Step == 6)
+                            {
+                                @await Html.PartialAsync("_WizardStep", new WizardStepViewModel {
+                                    Title = "Paso 6: Solicitud de compra",
+                                    Description = "Inicia trámite administrativo si hubo compra de repuestos.",
+                                    EmptyMessage = "Sin solicitudes de compra pendientes.",
+                                    Plans = Model.Step6Plans,
+                                    StepIndex = 6,
+                                    ActionPage = isAdminUser ? "/Acquisitions/Create" : string.Empty,
+                                    ActionLabel = isAdminUser ? "Registrar solicitud de compra" : string.Empty,
+                                    ActionClass = "btn-dark",
+                                    StatusLabel = "Trámite Administrativo",
+                                    LaboratoriesList = Model.LaboratoriesList,
+                                    BorderClass = "border-dark",
+                                    CurrentPage = Model.CurrentPage,
+                                    TotalPages = (int)Math.Ceiling((double)Model.Step6TotalItems / 5.0),
+                                    TotalItems = Model.Step6TotalItems,
+                                    PageSize = 5,
+                                    SearchTerm = Model.SearchTerm,
+                                    SerialNumberFilter = Model.SerialNumberFilter,
+                                    InventoryNumberFilter = Model.InventoryNumberFilter,
+                                    SelectedLabId = Model.SelectedLabId,
+                                    ManagementId = Model.ManagementId,
+                                    FocusPlanId = Model.FocusPlanId
+                                })
+                                @if (!isAdminUser)
+                                {
+                                    <p class="text-muted small text-center mt-3 mb-0">
+                                        <i class="fas fa-info-circle mr-1"></i> Este paso lo completa el área de mantenimiento
+                                    </p>
+                                }
+                            }
+                            else if (Model.Step == 7)
+                            {
+                                <div class="card border-0 shadow-sm" style="border-radius:16px; border-left:4px solid #10b981 !important;">
+                                    <div class="card-body p-4">
+                                        <div class="d-flex align-items-center mb-3">
+                                            <div>
+                                                <h5 class="m-0 font-weight-bold text-dark"><i class="fas fa-clipboard-check mr-2 text-success"></i>Procesos Completados</h5>
+                                                <p class="text-muted small mb-0">Resumen rápido de equipos que ya completaron su solicitud de compra dentro de esta gestión.</p>
+                                            </div>
+                                            <span class="badge badge-success badge-pill ml-auto px-3 py-2">@Model.CompletedPlans.Count completado(s)</span>
+                                        </div>
+
+                                        @if (!Model.CompletedPlans.Any())
+                                        {
+                                            <div class="text-center py-5 text-muted small bg-light rounded">
+                                                <i class="fas fa-flag-checkered d-block mb-2 fa-3x opacity-2"></i>
+                                                Todavía no hay procesos completados para esta gestión.
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="table-responsive">
+                                                <table class="table table-hover v-middle mb-0">
+                                                    <thead class="bg-light small text-uppercase text-muted">
+                                                        <tr>
+                                                            <th>Equipo</th>
+                                                            <th>Laboratorio</th>
+                                                            <th>Último cierre</th>
+                                                            <th class="text-center">Documentos</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        @foreach (var plan in Model.CompletedPlans)
+                                                        {
+                                                            <tr>
+                                                                <td>
+                                                                    <div class="font-weight-bold text-dark">@(plan.EquipmentUnit?.Equipment?.Name ?? "Equipo")</div>
+                                                                    <div class="small text-muted">Inv: @(plan.EquipmentUnit?.InventoryNumber ?? "S/N")</div>
+                                                                </td>
+                                                                <td class="small">@(plan.EquipmentUnit?.Laboratory?.Name ?? "—")</td>
+                                                                <td class="small">@((plan.LastModifiedDate ?? plan.CreatedDate).ToBolivia().ToString("dd/MM/yyyy"))</td>
+                                                                <td class="text-center">
+                                                                    <div class="btn-group btn-group-sm" role="group">
+                                                                        @if (plan.VerificationId.HasValue && isAdminUser)
+                                                                        {
+                                                                            <a asp-page="/Verifications/Details" asp-route-id="@plan.VerificationId" asp-route-isWizard="true" asp-route-managementId="@ViewData["ManagementId"]" asp-route-focusPlanId="@Model.FocusPlanId" class="btn btn-outline-success" title="Ver verificación">Verificación</a>
+                                                                        }
+                                                                        @if (plan.RequestId.HasValue)
+                                                                        {
+                                                                            <a asp-page="/Requests/Details" asp-route-id="@plan.RequestId" asp-route-isWizard="true" asp-route-managementId="@ViewData["ManagementId"]" asp-route-focusPlanId="@Model.FocusPlanId" class="btn btn-outline-warning" title="Ver solicitud de servicio técnico">Solicitud</a>
+                                                                        }
+                                                                        @if (plan.MaintenanceId.HasValue && isAdminUser)
+                                                                        {
+                                                                            <a asp-page="/Maintenances/Details" asp-route-id="@plan.MaintenanceId" asp-route-isWizard="true" asp-route-managementId="@ViewData["ManagementId"]" asp-route-focusPlanId="@Model.FocusPlanId" class="btn btn-outline-success" title="Ver mantenimiento">Mantenimiento</a>
+                                                                        }
+                                                                        @if (plan.DepartureId.HasValue && isAdminUser)
+                                                                        {
+                                                                            <a asp-page="/Departures/Details" asp-route-id="@plan.DepartureId" class="btn btn-outline-primary" title="Ver salida de equipos">Salida</a>
+                                                                        }
+                                                                        @if (plan.EquipmentUnitId.HasValue && isAdminUser)
+                                                                        {
+                                                                            <a asp-page="/EquipmentUnits/Kardex" asp-route-id="@plan.EquipmentUnitId" asp-route-isWizard="true" asp-route-managementId="@(ViewData["ManagementId"])" asp-route-selectedLabId="@Model.SelectedLabId" asp-route-returnStep="7" class="btn btn-outline-info" title="Ver historial del equipo">Historial</a>
+                                                                        }
+                                                                        @if (plan.AcquisitionRequestId.HasValue)
+                                                                        {
+                                                                            <a asp-page="/Requests/Details" asp-route-id="@plan.AcquisitionRequestId" class="btn btn-outline-dark" title="Ver solicitud de compra">Compra</a>
+                                                                        }
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+
+                                            @if (completedTotalPages > 1)
+                                            {
+                                                <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+                                                    <span class="text-muted small">
+                                                        Mostrando @(((Model.CurrentPage - 1) * 5) + 1)-@Math.Min(Model.CurrentPage * 5, Model.CompletedTotalItems) de @Model.CompletedTotalItems completados
+                                                    </span>
+                                                    <nav aria-label="Paginación">
+                                                        <ul class="pagination pagination-sm mb-0">
+                                                            @* Anterior *@
+                                                            <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                                                                <a class="page-link" href="@(completedBaseUrl)&CurrentPage=@(Model.CurrentPage - 1)"><i class="fas fa-chevron-left"></i></a>
+                                                            </li>
+
+                                                            @* Números de página con ventana deslizante *@
+                                                            @{
+                                                                var cPageNumbers = new List<int>();
+                                                                var cTotal = completedTotalPages;
+                                                                var cCurrent = Model.CurrentPage;
+
+                                                                if (cTotal <= 9)
+                                                                {
+                                                                    for (int p = 1; p <= cTotal; p++) { cPageNumbers.Add(p); }
+                                                                }
+                                                                else if (cCurrent <= 5)
+                                                                {
+                                                                    for (int p = 1; p <= 5; p++) { cPageNumbers.Add(p); }
+                                                                    cPageNumbers.Add(-1);
+                                                                    cPageNumbers.Add(cTotal);
+                                                                }
+                                                                else if (cCurrent >= cTotal - 4)
+                                                                {
+                                                                    cPageNumbers.Add(1);
+                                                                    cPageNumbers.Add(-1);
+                                                                    for (int p = cTotal - 4; p <= cTotal; p++) { cPageNumbers.Add(p); }
+                                                                }
+                                                                else
+                                                                {
+                                                                    cPageNumbers.Add(1);
+                                                                    cPageNumbers.Add(-1);
+                                                                    for (int p = cCurrent - 2; p <= cCurrent + 2; p++) { cPageNumbers.Add(p); }
+                                                                    cPageNumbers.Add(-1);
+                                                                    cPageNumbers.Add(cTotal);
+                                                                }
+                                                            }
+
+                                                            @foreach (var p in cPageNumbers)
+                                                            {
+                                                                if (p == -1)
+                                                                {
+                                                                    <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
+                                                                }
+                                                                else
+                                                                {
+                                                                    <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
+                                                                        <a class="page-link" href="@(completedBaseUrl)&CurrentPage=@p">@p</a>
+                                                                    </li>
+                                                                }
+                                                            }
+
+                                                            @* Siguiente *@
+                                                            <li class="page-item @(Model.CurrentPage >= completedTotalPages ? "disabled" : "")">
+                                                                <a class="page-link" href="@(completedBaseUrl)&CurrentPage=@(Model.CurrentPage + 1)"><i class="fas fa-chevron-right"></i></a>
+                                                            </li>
+                                                        </ul>
+                                                    </nav>
+                                                </div>
+                                            }
+                                            else if (Model.CompletedTotalItems > 0)
+                                            {
+                                                <div class="text-center mt-3">
+                                                    <span class="text-muted small">Mostrando @Model.CompletedTotalItems completado(s)</span>
+                                                </div>
+                                            }
+                                        }
+
+                                        <div class="text-right mt-4">
+                                            @if (Model.FocusPlanId.HasValue)
+                                            {
+                                                <a href="?ShowWizard=true&Step=0&ManagementId=@ViewData["ManagementId"]" class="btn btn-primary rounded-pill px-5 shadow-sm">
+                                                    <i class="fas fa-arrow-left mr-1"></i> Volver al asistente
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <a asp-page="/Index" asp-route-ShowWizard="false" asp-route-ManagementId="@ViewData["ManagementId"]" class="btn btn-primary rounded-pill px-5 shadow-sm">
+                                                    <i class="fas fa-arrow-left mr-1"></i> Volver al panel
+                                                </a>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="text-center py-5">
+                                    <i class="fas fa-flag-checkered fa-4x text-slate-200 mb-4"></i>
+                                    <h3 class="wizard-title">¡Mantenimiento finalizado!</h3>
+                                    <p class="wizard-subtitle mb-4">Se han procesado todos los equipos de este ciclo.</p>
+                                    @if (Model.FocusPlanId.HasValue)
+                                    {
+                                        <a href="?ShowWizard=true&Step=0&ManagementId=@ViewData["ManagementId"]" class="btn btn-primary rounded-pill px-5 shadow-sm">Volver al asistente</a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-page="/Index" asp-route-ShowWizard="false" asp-route-ManagementId="@ViewData["ManagementId"]" class="btn btn-primary rounded-pill px-5 shadow-sm">Volver al panel</a>
+                                    }
+                                </div>
+                            }
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Flecha Siguiente (Right Sidebar Style) -->
+            <div class="col-2 col-md-1 d-flex justify-content-center">
+                @if (Model.Step < 7) {
+                    <form method="post" asp-page-handler="NextStep" class="w-100 text-center">
+                        <input type="hidden" asp-for="Step" />
+                        <input type="hidden" asp-for="SelectedLabId" />
+                        <input type="hidden" asp-for="ManagementId" />
+                        <input type="hidden" asp-for="FocusPlanId" />
+                        <input type="hidden" asp-for="SearchTerm" />
+                        <input type="hidden" asp-for="SerialNumberFilter" />
+                        <input type="hidden" asp-for="InventoryNumberFilter" />
+                        <button type="submit" class="btn rounded-circle shadow-lg hover-float" style="width: 56px; height: 56px; padding: 0; display:inline-flex; align-items:center; justify-content:center; background: linear-gradient(to right, #2563eb, #1e40af); color: white; border: none; box-shadow: 0 4px 14px 0 rgba(37, 99, 235, 0.39); transition: all 0.2s ease;">
+                            @if (Model.Step == 6) { <i class="fas fa-flag-checkered" style="font-size: 1.5rem;"></i> } else { <i class="fas fa-chevron-right" style="font-size: 1.5rem;"></i> }
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<!-- SIDEBAR OVERLAY & SIDEBAR -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div id="kardexSidebar">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h5 class="wizard-title mb-0">Detalle del Equipo</h5>
+        <button class="btn btn-light btn-sm rounded-circle" onclick="closeKardex()">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+    <div id="sidebarContent">
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+    <script src="~/js/equipment-kardex-sidebar.js" asp-append-version="true"></script>
+
+    <script>
+        // ─── 1. DATOS SERIALIZADOS DESDE RAZOR (sin bloques if dentro de JS) ───
+        // Se asignan como variables JS simples. Si el modelo no tiene datos, se usan defaults seguros.
+        const _dashboardData = {
+            isActive:         @Json.Serialize(Model.ActiveManagement != null && !Model.ShowWizard),
+            totalActivos:     @Json.Serialize(Model.TotalActivos),
+            equiposTerminados:@Json.Serialize(Model.EquiposTerminados),
+            totalVencidos:    @Json.Serialize(Model.TotalVencidos),
+            typesLabels:      @Html.Raw(Json.Serialize(Model.TopEquipmentTypes != null ? (IEnumerable<string>)Model.TopEquipmentTypes.Keys : new List<string>())),
+            typesData:        @Html.Raw(Json.Serialize(Model.TopEquipmentTypes != null ? (IEnumerable<int>)Model.TopEquipmentTypes.Values : new List<int>())),
+            labsLabels:       @Html.Raw(Json.Serialize(Model.TopLaboratories != null ? (IEnumerable<string>)Model.TopLaboratories.Keys : new List<string>())),
+            labsData:         @Html.Raw(Json.Serialize(Model.TopLaboratories != null ? (IEnumerable<int>)Model.TopLaboratories.Values : new List<int>()))
+        };
+
+        // ─── 2. REGISTRO ÚNICO DE CHARTS (evita memory leaks al re-renderizar) ───
+        const _charts = {};
+
+        function destroyAllCharts() {
+            Object.keys(_charts).forEach(k => {
+                if (_charts[k]) { _charts[k].destroy(); delete _charts[k]; }
+            });
+        }
+
+        // ─── 3. FUNCIÓN ÚNICA DE INICIALIZACIÓN ───
+        function initDashboardCharts() {
+            const donutEl   = document.getElementById('globalDonutChart');
+            const barTypeEl = document.getElementById('typeBarChart');
+            const barLabEl  = document.getElementById('labBarChart');
+
+            // Salir si no estamos en la vista del dashboard
+            if (!donutEl || !_dashboardData.isActive) return;
+
+            destroyAllCharts();
+
+            const pendientes = Math.max(0,
+                _dashboardData.totalActivos
+                - _dashboardData.equiposTerminados
+                - _dashboardData.totalVencidos
+            );
+
+            // ── Donut: Avance Global ──
+            _charts.donut = new Chart(donutEl.getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Completados', 'Pendientes', 'Vencidos'],
+                    datasets: [{
+                        data: [
+                            _dashboardData.equiposTerminados,
+                            pendientes,
+                            _dashboardData.totalVencidos
+                        ],
+                        backgroundColor: ['#2eca6a', '#e2e8f0', '#dc3545'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '72%',               // API Chart.js v3
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1E293B',
+                            callbacks: {
+                                label: (ctx) => ` ${ctx.label}: ${ctx.parsed}`
+                            }
+                        }
+                    }
+                }
+            });
+
+            // ── Bar: Por Tipo de Equipo ──
+            if (barTypeEl && _dashboardData.typesLabels.length > 0) {
+                _charts.barType = new Chart(barTypeEl.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: _dashboardData.typesLabels,
+                        datasets: [{
+                            data: _dashboardData.typesData,
+                            backgroundColor: ['#4154f1','#f59e0b','#8b5cf6','#ec4899','#10b981'],
+                            borderRadius: 5,
+                            barThickness: 14
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',           // horizontal bar en Chart.js v3
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { display: false, beginAtZero: true },
+                            y: {
+                                grid: { display: false },
+                                border: { display: false },
+                                ticks: { color: '#64748b', font: { size: 10, weight: '600' } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // ── Bar: Por Laboratorio ──
+            if (barLabEl && _dashboardData.labsLabels.length > 0) {
+                _charts.barLab = new Chart(barLabEl.getContext('2d'), {
+                    type: 'bar',
+                    data: {
+                        labels: _dashboardData.labsLabels,
+                        datasets: [{
+                            data: _dashboardData.labsData,
+                            backgroundColor: ['#2eca6a','#f43f5e','#3b82f6','#f59e0b','#8b5cf6'],
+                            borderRadius: 5,
+                            barThickness: 14
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { display: false, beginAtZero: true },
+                            y: {
+                                grid: { display: false },
+                                border: { display: false },
+                                ticks: { color: '#64748b', font: { size: 10, weight: '600' } }
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        // ─── 4. UTILIDADES ───
+        async function openKardex(id) {
+            const sidebar = document.getElementById('kardexSidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            if (!sidebar || !overlay) return;
+
+            sidebar.classList.add('open');
+            overlay.classList.add('active');
+
+            const content = document.getElementById('sidebarContent');
+            content.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div><p class="mt-2 text-muted small">Cargando historial...</p></div>';
+
+            try {
+                const response = await fetch(`?handler=KardexDetail&equipmentId=${id}`);
+                if (!response.ok) throw new Error('Error en red');
+                const data = await response.json();
+
+                content.innerHTML = window.EquipmentKardexSidebar.render(data, id);
+            } catch (err) {
+                content.innerHTML = '<div class="alert alert-danger">No se pudo cargar el detalle del equipo. Intente de nuevo.</div>';
+            }
+        }
+
+        function closeKardex() {
+            document.getElementById('kardexSidebar').classList.remove('open');
+            document.getElementById('sidebarOverlay').classList.remove('active');
+        }
+
+        // ─── 5. PUNTO DE ENTRADA ÚNICO ───
+        document.addEventListener('DOMContentLoaded', () => {
+            initDashboardCharts();
+            const overlay = document.getElementById('sidebarOverlay');
+            if(overlay) overlay.addEventListener('click', closeKardex);
+
+            document.querySelectorAll('.js-l6-observation-form').forEach(form => {
+                form.addEventListener('submit', event => {
+                    event.preventDefault();
+
+                    const submitForm = () => HTMLFormElement.prototype.submit.call(form);
+                    if (window.Swal && typeof Swal.fire === 'function') {
+                        Swal.fire({
+                            title: 'Actualizar observación de verificación',
+                            text: 'Se guardará el comentario solo para este equipo.',
+                            type: 'question',
+                            showCancelButton: true,
+                            confirmButtonText: 'Guardar',
+                            cancelButtonText: 'Cancelar'
+                        }).then(result => {
+                            if (result && (result.isConfirmed === true || result.value === true)) {
+                                submitForm();
+                            }
+                        });
+                    } else if (window.confirm('Se guardará el comentario de verificación de este equipo.')) {
+                        submitForm();
+                    }
+                });
+            });
+        });
+    </script>
+}

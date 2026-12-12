@@ -1,0 +1,299 @@
+@page "{id:int}"
+@model Proyecto_Laboratorios_Univalle.Pages.Users.EditModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@{
+    ViewData["Title"] = "Editar usuario";
+    ViewData["Section"] = "Configuración";
+}
+
+
+
+<div class="row">
+    <!-- Main Column: Profile Management -->
+    <div class="col-lg-8">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex no-block align-items-center mb-4 pb-3 border-bottom">
+                    <div>
+                        <h4 class="card-title text-dark font-weight-bold">Gestión de Perfil de Usuario</h4>
+                        <h6 class="card-subtitle text-muted">Actualización de privilegios, credenciales y datos de contacto de la cuenta institucional.</h6>
+                    </div>
+                    <div class="ml-auto mt-2 mt-md-0">
+                        <i class="fas fa-user-edit fa-2x text-warning opacity-5"></i>
+                    </div>
+                </div>
+
+                <form method="post" enctype="multipart/form-data" id="userEditForm" novalidate>
+                    <div asp-validation-summary="All" class="alert alert-danger shadow-sm border-0 small" role="alert"></div>
+                    <input type="hidden" name="id" value="@Model.Id" />
+
+                    <div class="row">
+                        <!-- Identity Data -->
+                        <div class="col-md-6 border-right">
+                            <h5 class="font-weight-bold text-info mb-3">
+                                <i class="fas fa-id-badge mr-2"></i> Identidad y Contacto
+                            </h5>
+                            
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.FirstName" class="control-label font-weight-bold small uppercase text-muted">Nombres <span class="text-danger">*</span></label>
+                                        <input asp-for="Input.FirstName" ff-kind="name" autocomplete="off" class="form-control" required />
+                                        <span asp-validation-for="Input.FirstName" class="text-danger small font-weight-bold"></span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.LastName" class="control-label font-weight-bold small uppercase text-muted">A. Paterno <span class="text-danger">*</span></label>
+                                        <input asp-for="Input.LastName" ff-kind="name" ff-example="Pérez" autocomplete="off" class="form-control" required />
+                                        <span asp-validation-for="Input.LastName" class="text-danger small font-weight-bold"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.SecondLastName" class="control-label font-weight-bold small uppercase text-muted">A. Materno</label>
+                                <input asp-for="Input.SecondLastName" ff-kind="name" ff-example="Rojas" autocomplete="off" class="form-control" />
+                                <span asp-validation-for="Input.SecondLastName" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="form-group mb-3 border-left border-info pl-3 bg-light p-3 rounded shadow-none">
+                                <label asp-for="Input.IdentityCard" class="control-label font-weight-bold small text-info uppercase">Cédula de Identidad (C.I.) <span class="text-danger">*</span></label>
+                                <input asp-for="Input.IdentityCard" ff-kind="ci" class="form-control border-info shadow-none font-weight-bold" required />
+                                <span asp-validation-for="Input.IdentityCard" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.Email" class="control-label font-weight-bold small uppercase text-muted">Correo Institucional <span class="text-danger">*</span></label>
+                                <input asp-for="Input.Email" ff-kind="email" class="form-control" required />
+                                <span asp-validation-for="Input.Email" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.PhoneNumber" class="control-label font-weight-bold small uppercase text-muted">Teléfono de Contacto</label>
+                                <input asp-for="Input.PhoneNumber" ff-kind="phone" class="form-control" />
+                                <span asp-validation-for="Input.PhoneNumber" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.ProfilePictureUpload" class="control-label font-weight-bold small uppercase text-muted">Foto de Perfil</label>
+                                @if (!string.IsNullOrEmpty(Model.Input.ExistingProfilePictureUrl))
+                                {
+                                    <div class="mb-2">
+                                        <img src="~/uploads/users/@Model.Input.ExistingProfilePictureUrl" alt="Foto actual" class="img-thumbnail" style="max-height: 100px;">
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="mb-2 py-2 bg-light rounded border border-dashed text-muted text-center">
+                                        <i class="fas fa-camera fa-lg mb-1 opacity-5 d-block"></i>
+                                        <span class="small font-weight-bold uppercase">Sin foto de perfil</span>
+                                    </div>
+                                }
+                                <div class="custom-file">
+                                    <input asp-for="Input.ProfilePictureUpload" type="file" class="custom-file-input" id="customFile" accept="image/*">
+                                    <label class="custom-file-label" for="customFile">Cambiar foto...</label>
+                                </div>
+                                <span asp-validation-for="Input.ProfilePictureUpload" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <!-- Security and Profile -->
+                        <div class="col-md-6">
+                            <h5 class="font-weight-bold text-info mb-3">
+                                <i class="fas fa-lock mr-2"></i> Privilegios de Acceso
+                            </h5>
+
+                            <div class="form-group mb-3 border-left border-warning pl-3 bg-light p-3 rounded shadow-none">
+                                <label asp-for="Input.Role" class="control-label font-weight-bold small text-warning uppercase">Rol de Aplicación <span class="text-danger">*</span></label>
+                                <select asp-for="Input.Role" class="form-control custom-select border-warning font-weight-bold" asp-items="ViewBag.UserRole" required></select>
+                                <span asp-validation-for="Input.Role" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <partial name="_TeacherLinkFields" model="Model.Input.PersonId" />
+
+                            @* QA 2026-10-18: la página de baja recomendaba «Inactivar desde el editor», pero no había campo de estado. *@
+                            <div class="form-group mb-3 border-left border-info pl-3 bg-light p-3 rounded shadow-none">
+                                <label asp-for="Input.Status" class="control-label font-weight-bold small text-info uppercase">Estado de la cuenta</label>
+                                <select asp-for="Input.Status" class="form-control custom-select">
+                                    <option value="@((int)GeneralStatus.Activo)">Activa</option>
+                                    <option value="@((int)GeneralStatus.Inactivo)">Inactiva (no puede iniciar sesión)</option>
+                                </select>
+                                <span asp-validation-for="Input.Status" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="bg-light p-3 rounded mb-4 border shadow-none">
+                                <h6 class="font-weight-bold text-dark small text-uppercase mb-3 italic"><i class="fas fa-key mr-2 text-muted"></i> Gestión de Credenciales</h6>
+                                <div class="form-group mb-3">
+                                    <label asp-for="Input.UserName" class="control-label font-weight-bold small uppercase text-muted">Nombre de Usuario (Login)</label>
+                                    <input asp-for="Input.UserName" class="form-control bg-white shadow-none" readonly />
+                                    <small class="text-muted italic" style="font-size: 0.7rem;">El identificador de acceso es único y permanente.</small>
+                                </div>
+                                <div class="form-group mb-0">
+                                    <label asp-for="Input.NewPassword" class="control-label font-weight-bold small uppercase text-muted">Nueva Contraseña</label>
+                                    <input asp-for="Input.NewPassword" ff-kind="password-new" class="form-control shadow-none" placeholder="********" />
+                                    <span asp-validation-for="Input.NewPassword" class="text-danger small font-weight-bold d-block mt-1"></span>
+                                    <small class="text-warning font-weight-bold d-block mt-2 small">
+                                        <i class="fas fa-info-circle mr-1"></i> Deje en blanco para conservar la actual.
+                                    </small>
+                                    <div class="custom-control custom-checkbox mt-2">
+                                        <input type="checkbox" class="custom-control-input" asp-for="Input.MustChangePassword" />
+                                        <label class="custom-control-label small" asp-for="Input.MustChangePassword">Pedir cambio de contraseña en el próximo ingreso</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-6">
+                                    <div class="form-group mb-0">
+                                        <label asp-for="Input.Position" class="control-label font-weight-bold small uppercase text-muted">Cargo</label>
+                                        <input asp-for="Input.Position" class="form-control shadow-none" />
+                                    <span asp-validation-for="Input.Position" class="text-danger small font-weight-bold d-block mt-1"></span>
+                                    </div>
+                                </div>
+                                <div class="col-6">
+                                    <div class="form-group mb-0">
+                                        <label asp-for="Input.Department" class="control-label font-weight-bold small uppercase text-muted">Área/Dpto.</label>
+                                        <input asp-for="Input.Department" class="form-control shadow-none" />
+                                    <span asp-validation-for="Input.Department" class="text-danger small font-weight-bold d-block mt-1"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr />
+
+                    <div class="form-actions text-right mt-4">
+                        <button type="submit" class="btn btn-warning btn-rounded px-5 shadow-sm text-white font-weight-bold py-2">
+                            <i class="fas fa-save mr-1"></i> Guardar Cambios
+                        </button>
+                        @{
+                            var returnUrl = ViewData["ReturnUrl"]?.ToString();
+                        }
+                        @if (returnUrl == "Details")
+                        {
+                            <a asp-page="./Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary btn-rounded ml-2 py-2 px-4 font-weight-bold">
+                                Cancelar
+                            </a>
+                        }
+                        else
+                        {
+                            <a asp-page="./Index" class="btn btn-outline-secondary btn-rounded ml-2 py-2 px-4 font-weight-bold">
+                                Cancelar
+                            </a>
+                        }
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar: Control and Audit -->
+    <div class="col-lg-4">
+        <div class="card shadow-sm border-0 bg-dark text-white mb-4">
+            <div class="card-body">
+                <h5 class="card-title text-white font-weight-bold small uppercase mb-4"><i class="fas fa-shield-alt mr-2 text-info"></i> Estatus de Cuenta</h5>
+                <hr class="border-secondary" />
+                
+                <div class="form-group">
+                    <label class="small text-muted uppercase font-weight-bold d-block mb-3">Estado Operativo</label>
+                    <div class="d-flex align-items-center mb-3">
+                         <div class="m-r-10">
+                            <div class="btn btn-circle btn-lg btn-@(Model.Input.Status == GeneralStatus.Activo ? "success" : "danger") shadow-sm">
+                                <i class="fas fa-power-off"></i>
+                            </div>
+                        </div>
+                        <div>
+                            <h5 class="font-weight-bold text-white mb-0">Cuenta @(Model.Input.Status)</h5>
+                            <span class="text-muted small">ID: #@Model.Id</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4 py-2 border-top border-secondary small">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Ingreso al Sistema:</span>
+                        <span class="font-weight-bold text-info">Habilitado</span>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted">Registro Auditado:</span>
+                        <span class="text-white">@Model.Input.HireDate?.ToString("dd/MM/yyyy")</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-light border-0 p-3 shadow-none italic small text-info border-left border-info border-3">
+            <i class="fas fa-info-circle mr-1"></i> <strong>Aviso:</strong> Al modificar el <strong>Rol de Aplicación</strong>, los cambios de permisos se aplicarán en el siguiente inicio de sesión del usuario.
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        $(function () {
+            "use strict";
+
+            // Update custom file label when a file is selected
+            $(".custom-file-input").on("change", function () {
+                var fileName = $(this).val().split("\\").pop();
+                $(this).siblings(".custom-file-label").addClass("selected").text(fileName || "Cambiar foto...");
+            });
+
+            // Confirmación SweetAlert2 v7 antes de guardar cambios del usuario (patrón de otras vistas Edit).
+            // Si el formulario es inválido, jQuery Validate ya bloquea el envío y muestra los errores:
+            // aquí no se abre la confirmación ni se llama preventDefault.
+            var form = document.getElementById('userEditForm');
+            if (form) {
+                form.addEventListener('submit', function (event) {
+                    if (form.dataset.confirmed === 'true') {
+                        return true;
+                    }
+                    if (window.jQuery && jQuery(form).valid && !jQuery(form).valid()) {
+                        return true;
+                    }
+                    event.preventDefault();
+
+                    if (typeof Swal === 'undefined') {
+                        form.dataset.confirmed = 'true';
+                        HTMLFormElement.prototype.submit.call(form);
+                        return false;
+                    }
+
+                    Swal.fire({
+                        title: '¿Guardar los cambios del usuario?',
+                        text: 'Los cambios de rol o estado se aplican en su próximo ingreso.',
+                        type: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#f59e0b',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Sí, guardar',
+                        cancelButtonText: 'Cancelar'
+                    }).then(function (result) {
+                        if (result && (result.isConfirmed === true || result.value === true)) {
+                            form.dataset.confirmed = 'true';
+                            var btn = form.querySelector('button[type="submit"]');
+                            if (btn) {
+                                btn.disabled = true;
+                                btn.innerHTML = '<span class="spinner-border spinner-border-sm mr-1"></span>Guardando…';
+                            }
+                            HTMLFormElement.prototype.submit.call(form);
+                        }
+                    });
+
+                    return false;
+                });
+            }
+        });
+    </script>
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}
+
+@section Styles {
+    <style>
+        .italic { font-style: italic; }
+        .uppercase { text-transform: uppercase; letter-spacing: 1px; }
+        .border-3 { border-left-width: 4px !important; }
+    </style>
+}

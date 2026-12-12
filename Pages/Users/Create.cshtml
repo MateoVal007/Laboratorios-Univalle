@@ -1,0 +1,225 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Users.CreateModel
+@{
+    ViewData["Title"] = "Nuevo usuario";
+    ViewData["Section"] = "Configuración";
+}
+
+
+
+<div class="row justify-content-center">
+    <div class="col-lg-10 col-xl-9">
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <!-- Header -->
+                <div class="d-flex no-block align-items-center mb-4 pb-3 border-bottom">
+                    <div>
+                        <h4 class="card-title text-dark font-weight-bold">Alta de Cuenta de Usuario</h4>
+                        <h6 class="card-subtitle text-muted">Defina credenciales seguras y privilegios de acceso para el personal técnico y administrativo.</h6>
+                    </div>
+                    <div class="ml-auto mt-2 mt-md-0">
+                        <i class="fas fa-user-shield fa-2x text-info opacity-5"></i>
+                    </div>
+                </div>
+
+                <form method="post" enctype="multipart/form-data" novalidate>
+                    <div asp-validation-summary="All" class="alert alert-danger shadow-sm border-0 small" role="alert"></div>
+
+                    <div class="row">
+                        <!-- Column 1: Identity -->
+                        <div class="col-md-6 border-right">
+                            <h5 class="font-weight-bold text-info mb-3"><i class="fas fa-address-card mr-2"></i> Identidad del Usuario</h5>
+                            
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.FirstName" class="control-label font-weight-bold small uppercase text-muted">Nombres <span class="text-danger">*</span></label>
+                                        <input asp-for="Input.FirstName" ff-kind="name" autocomplete="off" class="form-control" required />
+                                        <span asp-validation-for="Input.FirstName" class="text-danger small font-weight-bold"></span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.LastName" class="control-label font-weight-bold small uppercase text-muted">Primer Apellido <span class="text-danger">*</span></label>
+                                        <input asp-for="Input.LastName" ff-kind="name" ff-example="Pérez" autocomplete="off" class="form-control" required />
+                                        <span asp-validation-for="Input.LastName" class="text-danger small font-weight-bold"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.SecondLastName" class="control-label font-weight-bold small uppercase text-muted">Segundo Apellido</label>
+                                        <input asp-for="Input.SecondLastName" ff-kind="name" ff-example="Rojas" autocomplete="off" class="form-control" />
+                                        <span asp-validation-for="Input.SecondLastName" class="text-danger small font-weight-bold"></span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.IdentityCard" class="control-label font-weight-bold small uppercase text-muted">Cédula de Identidad <span class="text-danger">*</span></label>
+                                        <input asp-for="Input.IdentityCard" ff-kind="ci" class="form-control" placeholder="1234567" required />
+                                        <span asp-validation-for="Input.IdentityCard" class="text-danger small font-weight-bold"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.Email" class="control-label font-weight-bold small uppercase text-muted">Correo Institucional <span class="text-danger">*</span></label>
+                                <input asp-for="Input.Email" ff-kind="email" class="form-control" placeholder="jperez@univalle.edu" required />
+                                <span asp-validation-for="Input.Email" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.PhoneNumber" class="control-label font-weight-bold small uppercase text-muted">Teléfono de Contacto <span class="text-danger">*</span></label>
+                                <input asp-for="Input.PhoneNumber" ff-kind="phone" class="form-control" placeholder="71234567" />
+                                <span asp-validation-for="Input.PhoneNumber" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.ProfilePictureUpload" class="control-label font-weight-bold small uppercase text-muted">Foto de Perfil</label>
+                                <div class="custom-file">
+                                    <input asp-for="Input.ProfilePictureUpload" type="file" class="custom-file-input" id="customFile" accept="image/*">
+                                    <label class="custom-file-label" for="customFile">Elegir archivo...</label>
+                                </div>
+                                <span asp-validation-for="Input.ProfilePictureUpload" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <!-- Column 2: Security and Roles -->
+                        <div class="col-md-6">
+                            <h5 class="font-weight-bold text-info mb-3"><i class="fas fa-lock mr-2"></i> Seguridad y Privilegios</h5>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.Role" class="control-label font-weight-bold small uppercase text-info font-weight-bold">Rol de Aplicación <span class="text-danger">*</span></label>
+                                <select asp-for="Input.Role" class="form-control custom-select border-info" asp-items="ViewBag.UserRole" required>
+                                    <option value="">-- Seleccionar Nivel de Acceso --</option>
+                                </select>
+                                <span asp-validation-for="Input.Role" class="text-danger small font-weight-bold"></span>
+                            </div>
+
+                            <partial name="_TeacherLinkFields" model="Model.Input.PersonId" />
+
+                            <div class="form-group mb-3 border-left border-warning pl-3 bg-light p-3 rounded shadow-none">
+                                <label asp-for="Input.UserName" class="control-label font-weight-bold small text-warning uppercase mb-2">Nombre de Usuario (Login) <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text bg-white"><i class="fas fa-user text-muted"></i></span>
+                                    </div>
+                                    <input asp-for="Input.UserName" ff-kind="username" class="form-control border-warning shadow-none" required />
+                                </div>
+                                <span asp-validation-for="Input.UserName" class="text-danger small font-weight-bold d-block mt-1"></span>
+                            </div>
+
+                            <div class="form-group mb-4">
+                                <label asp-for="Input.Password" class="control-label font-weight-bold small uppercase text-muted">Contraseña de Acceso <span class="text-danger">*</span></label>
+                                <div class="input-group drop-shadow">
+                                    <input asp-for="Input.Password" ff-kind="password-new" ff-wrap="append" class="form-control" id="passwordInput" required />
+                                    <div class="input-group-append">
+                                        <button type="button" class="btn btn-dark" onclick="generatePassword()" title="Generar automática"><i class="fas fa-magic"></i></button>
+                                        <button type="button" class="btn btn-outline-info" onclick="copyPassword()" title="Copiar contraseña"><i class="far fa-copy"></i></button>
+                                    </div>
+                                </div>
+                                <span asp-validation-for="Input.Password" class="text-danger small font-weight-bold"></span>
+                                <small class="text-muted italic d-block mt-1" style="font-size: 0.75rem;">Usa <i class="fas fa-magic"></i> para generarla y <i class="far fa-copy"></i> para copiarla y entregarla al usuario.</small>
+                                <div class="custom-control custom-checkbox mt-2">
+                                    <input type="checkbox" class="custom-control-input" asp-for="Input.MustChangePassword" />
+                                    <label class="custom-control-label small" asp-for="Input.MustChangePassword">Pedir cambio de contraseña en el primer ingreso</label>
+                                </div>
+                            </div>
+
+                            <h5 class="font-weight-bold text-info mb-3 mt-4"><i class="fas fa-briefcase mr-2"></i> Perfil Laboral</h5>
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.Position" class="control-label font-weight-bold small uppercase text-muted">Cargo</label>
+                                        <input asp-for="Input.Position" class="form-control" placeholder="Ej: Técnico II" />
+                                    <span asp-validation-for="Input.Position" class="text-danger small font-weight-bold d-block mt-1"></span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group mb-3">
+                                        <label asp-for="Input.Department" class="control-label font-weight-bold small uppercase text-muted">Departamento</label>
+                                        <input asp-for="Input.Department" class="form-control" placeholder="Ej: Biomedicina" />
+                                    <span asp-validation-for="Input.Department" class="text-danger small font-weight-bold d-block mt-1"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr />
+
+                    <div class="form-actions text-right mt-4">
+                        <button type="submit" class="btn btn-info btn-rounded px-5 shadow-sm font-weight-bold py-2">
+                            <i class="fas fa-save mr-1"></i> Crear Cuenta
+                        </button>
+                        <a asp-page="./Index" class="btn btn-outline-secondary btn-rounded ml-2 py-2 px-4 font-weight-bold">
+                             Cancelar
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function generatePassword() {
+            // Política de la cuenta (Identity): 12+ caracteres, mayúscula, minúscula, número, símbolo y 4 distintos como mínimo.
+            var sets = ["abcdefghijkmnopqrstuvwxyz", "ABCDEFGHJKLMNPQRSTUVWXYZ", "23456789", "!#$%&*?"];
+            var all = sets.join("");
+            var rand = function (max) {
+                var buffer = new Uint32Array(1);
+                window.crypto.getRandomValues(buffer);
+                return buffer[0] % max;
+            };
+            var chars = sets.map(function (set) { return set.charAt(rand(set.length)); });
+            while (chars.length < 14) { chars.push(all.charAt(rand(all.length))); }
+            for (var i = chars.length - 1; i > 0; i--) {
+                var j = rand(i + 1);
+                var tmp = chars[i]; chars[i] = chars[j]; chars[j] = tmp;
+            }
+            var retVal = chars.join("");
+            var input = document.getElementById("passwordInput");
+            document.getElementById("Input_MustChangePassword").checked = true;
+            input.value = retVal;
+            if (window.FieldFeedback) FieldFeedback.setPasswordVisible(input, true);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        function copyPassword() {
+            var input = document.getElementById("passwordInput");
+            if (!input.value) { Swal.fire({ title: "Sin contraseña", text: "Genera o escribe una contraseña primero.", type: "info" }); return; }
+            var done = function () { Swal.fire({ title: "Copiada", text: "Entrega la contraseña al usuario por un canal seguro.", type: "success", timer: 1800, showConfirmButton: false }); };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(input.value).then(done);
+            } else {
+                // Respaldo sin clipboard/contexto seguro: un textarea temporal fuera de pantalla,
+                // sin cambiar el tipo del input (el ojo sigue sincronizado).
+                var aux = document.createElement("textarea");
+                aux.value = input.value;
+                aux.setAttribute("readonly", "");
+                aux.style.position = "fixed";
+                aux.style.left = "-9999px";
+                aux.style.top = "0";
+                document.body.appendChild(aux);
+                aux.select();
+                try { document.execCommand("copy"); } catch (e) { /* sin permiso del portapapeles */ }
+                document.body.removeChild(aux);
+                done();
+            }
+            document.getElementById("Input_MustChangePassword").checked = true;
+        }
+    </script>
+    @{await Html.RenderPartialAsync("_ValidationScriptsPartial");}
+}
+
+@section Styles {
+    <style>
+        .italic { font-style: italic; }
+        .uppercase { text-transform: uppercase; letter-spacing: 1px; }
+        .drop-shadow { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.05)); }
+    </style>
+}

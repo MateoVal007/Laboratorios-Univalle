@@ -1,0 +1,711 @@
+/* ==========================================================================
+   Grilla de conflictos de material
+   Pages/LaboratoryOperations/Conflictos.cshtml
+   ========================================================================== */
+
+:root {
+    --cf-overlap: #dc3545;
+    --cf-shortage: #8b1e3f;
+    --cf-rotation: #fd7e14;
+    --cf-nostock: #6c757d;
+    --cf-border: #e3e3ea;
+    --cf-ink: #2b2b3a;
+}
+
+.min-width-0 { min-width: 0; }
+
+/* ---------- Leyenda / filtro por tipo ---------- */
+.cf-legend { gap: 8px 10px; }
+.cf-legend__note { margin-left: auto; min-width: 200px; }
+
+.cf-kindchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--cf-border);
+    background: #fff;
+    color: var(--cf-ink);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    transition: box-shadow .15s, border-color .15s, background-color .15s;
+}
+.cf-kindchip:hover { text-decoration: none; color: var(--cf-ink); background: #faf9ff; }
+.cf-kindchip__swatch { display: inline-block; width: 12px; height: 12px; min-width: 12px; border-radius: 3px; }
+.cf-kindchip__count { background: rgba(43, 43, 58, .08); color: #55556a; font-size: 11px; font-weight: 700; }
+
+.cf-kindchip--all.is-active { border-color: #7460ee; box-shadow: 0 0 0 2px rgba(116, 96, 238, .3); }
+.cf-kindchip__swatch--all { background: linear-gradient(135deg, var(--cf-overlap), var(--cf-rotation), var(--cf-nostock)); }
+
+.cf-kindchip--overlap { border-color: rgba(220, 53, 69, .35); background: #fdecef; }
+.cf-kindchip--overlap .cf-kindchip__swatch--overlap { background: var(--cf-overlap); }
+.cf-kindchip--overlap.is-active { border-color: var(--cf-overlap); box-shadow: 0 0 0 2px rgba(220, 53, 69, .28); }
+
+.cf-kindchip--shortage { border-color: rgba(139, 30, 63, .35); background: #f7e6ec; }
+.cf-kindchip--shortage .cf-kindchip__swatch--shortage { background: var(--cf-shortage); }
+.cf-kindchip--shortage.is-active { border-color: var(--cf-shortage); box-shadow: 0 0 0 2px rgba(139, 30, 63, .28); }
+
+.cf-kindchip--rotation { border-color: rgba(253, 126, 20, .4); background: #fff1e2; }
+.cf-kindchip--rotation .cf-kindchip__swatch--rotation { background: var(--cf-rotation); }
+.cf-kindchip--rotation.is-active { border-color: var(--cf-rotation); box-shadow: 0 0 0 2px rgba(253, 126, 20, .3); }
+
+.cf-kindchip--nostock { border-color: rgba(108, 117, 125, .4); background: #eef0f1; }
+.cf-kindchip--nostock .cf-kindchip__swatch--nostock { background: var(--cf-nostock); }
+.cf-kindchip--nostock.is-active { border-color: var(--cf-nostock); box-shadow: 0 0 0 2px rgba(108, 117, 125, .3); }
+
+/* ---------- Layout: grilla + panel lateral ---------- */
+.cf-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.cf-sheet { overflow: hidden; }
+
+@media (min-width: 1200px) {
+    .cf-layout { grid-template-columns: minmax(0, 1fr) 420px; }
+    .cf-layout__side { position: sticky; top: 80px; }
+    .cf-side-panel { max-height: calc(100vh - 96px); overflow-y: auto; }
+}
+
+/* Botón pequeño de "Reponer día" dentro de la cabecera del día */
+.cf-day-btn { font-size: 10px; padding: 1px 8px; line-height: 1.4; }
+.cf-dayhead--selected { box-shadow: inset 0 -3px 0 #7460ee; }
+.cf-cell--selected { background: #f7f6ff; }
+.gr-cell--suspended.cf-cell--selected,
+.gr-cell--out.cf-cell--selected { background: repeating-linear-gradient(45deg, #f3f3f3, #f3f3f3 7px, #ece9ff 7px, #ece9ff 14px); }
+
+/* ---------- Chips de conflicto en la grilla ---------- */
+.gr-cell .cf-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: calc(100% - 8px);
+    max-width: 100%;
+    margin: 4px;
+    padding: 3px 7px;
+    border: 1px solid transparent;
+    border-left-width: 3px;
+    border-left-style: solid;
+    border-radius: 6px;
+    font-size: 11px;
+    line-height: 1.25;
+    color: var(--cf-ink);
+    text-decoration: none;
+    transition: box-shadow .15s, opacity .15s;
+}
+.gr-cell .cf-chip:hover, .gr-cell .cf-chip:focus { text-decoration: none; color: var(--cf-ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
+
+.cf-chip__tag { font-weight: 800; }
+.cf-chip__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.cf-chip__qty { white-space: nowrap; color: #55556a; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.cf-chip--overlap { background: #fdecef; border-left-color: var(--cf-overlap); }
+.cf-chip--shortage { background: #f7e6ec; border-left-color: var(--cf-shortage); }
+.cf-chip--rotation { background: #fff1e2; border-left-color: var(--cf-rotation); }
+.cf-chip--nostock { background: #eef0f1; border-left-color: var(--cf-nostock); }
+
+.cf-chip.is-dimmed { opacity: .4; }
+.cf-chip--overlap.is-selected { border-color: var(--cf-overlap); box-shadow: 0 0 0 2px rgba(220, 53, 69, .35), 0 3px 8px rgba(0, 0, 0, .15); }
+.cf-chip--shortage.is-selected { border-color: var(--cf-shortage); box-shadow: 0 0 0 2px rgba(139, 30, 63, .35), 0 3px 8px rgba(0, 0, 0, .15); }
+.cf-chip--rotation.is-selected { border-color: var(--cf-rotation); box-shadow: 0 0 0 2px rgba(253, 126, 20, .35), 0 3px 8px rgba(0, 0, 0, .15); }
+.cf-chip--nostock.is-selected { border-color: var(--cf-nostock); box-shadow: 0 0 0 2px rgba(108, 117, 125, .35), 0 3px 8px rgba(0, 0, 0, .15); }
+
+/* ---------- Etiquetas de tipo (tags) ---------- */
+.cf-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.5;
+    letter-spacing: .3px;
+}
+.cf-tag--overlap { background: var(--cf-overlap); }
+.cf-tag--shortage { background: var(--cf-shortage); }
+.cf-tag--rotation { background: var(--cf-rotation); }
+.cf-tag--nostock { background: var(--cf-nostock); }
+
+/* ---------- Panel lateral ---------- */
+.cf-block-title {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: #6c6c80;
+    margin-bottom: 6px;
+}
+
+.cf-panel-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--cf-border);
+    border-top: 4px solid var(--cf-overlap);
+    background: #fff;
+}
+.cf-panel-head--overlap { border-top-color: var(--cf-overlap); }
+.cf-panel-head--shortage { border-top-color: var(--cf-shortage); }
+.cf-panel-head--rotation { border-top-color: var(--cf-rotation); }
+.cf-panel-head--nostock { border-top-color: var(--cf-nostock); }
+.cf-panel-head__icon { font-size: 22px; line-height: 1.2; color: var(--cf-overlap); }
+.cf-panel-head--shortage .cf-panel-head__icon { color: var(--cf-shortage); }
+.cf-panel-head--rotation .cf-panel-head__icon { color: var(--cf-rotation); }
+.cf-panel-head--nostock .cf-panel-head__icon { color: var(--cf-nostock); }
+.cf-panel-head__label { font-weight: 800; color: var(--cf-ink); }
+
+.cf-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    min-width: 28px;
+    border-radius: 50%;
+    color: #6c6c80;
+    background: #f4f3f8;
+}
+.cf-close:hover { color: #a71d2a; background: #fdecef; }
+
+.cf-advice {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px dashed #d9d4f2;
+    border-radius: 10px;
+    background: #fbfaff;
+}
+
+.cf-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.cf-metric {
+    padding: 8px 10px;
+    border: 1px solid var(--cf-border);
+    border-radius: 10px;
+    background: #fdfdff;
+    min-width: 0;
+}
+.cf-metric__label { display: block; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: #8a8a99; }
+.cf-metric__value { display: block; font-size: 18px; font-weight: 800; color: var(--cf-ink); font-variant-numeric: tabular-nums; }
+
+.cf-stock-break { display: grid; gap: 2px; padding: 6px 10px; margin-bottom: 12px; border: 1px solid var(--cf-border); border-radius: 10px; background: #faf9ff; }
+
+.cf-actions { margin-bottom: 12px; }
+.cf-actions .btn { margin: 0 6px 6px 0; }
+
+/* ---------- Lista agrupada por tipo (sin selección) ---------- */
+.cf-group { margin-bottom: 14px; }
+.cf-group__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: #6c6c80;
+    margin-bottom: 6px;
+}
+.cf-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    margin-bottom: 5px;
+    border: 1px solid var(--cf-border);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--cf-ink);
+    text-decoration: none;
+    transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+.cf-item:hover { text-decoration: none; color: var(--cf-ink); background: #faf9ff; border-color: #b9b0ec; box-shadow: 0 2px 6px rgba(116, 96, 238, .15); }
+.cf-item__main { flex: 1 1 auto; min-width: 0; font-size: 12.5px; }
+
+.cf-empty-ok {
+    padding: 12px 14px;
+    border: 1px dashed #bfe6cf;
+    border-radius: 10px;
+    background: #f2faf5;
+    color: #2e8b60;
+    font-weight: 700;
+}
+
+/* ---------- Mini-grilla: periodos x prácticas ---------- */
+.cf-mini-wrap { margin-top: 12px; }
+.cf-mini {
+    display: grid;
+    border: 1px solid var(--cf-border);
+    border-radius: 10px;
+    overflow: hidden;
+    font-size: 11.5px;
+    background: #fff;
+}
+.cf-mini__head {
+    padding: 5px 6px;
+    background: #f4f3ff;
+    border-bottom: 1px solid var(--cf-border);
+    border-right: 1px solid var(--cf-border);
+    font-weight: 800;
+    color: #55556a;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cf-mini__head:first-child { text-align: left; padding-left: 10px; }
+.cf-mini__label, .cf-mini__practice {
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--cf-border);
+    border-right: 1px solid var(--cf-border);
+    background: #fff;
+    min-width: 0;
+}
+.cf-mini__practice { display: flex; flex-direction: column; gap: 2px; }
+.cf-mini__code { font-weight: 800; color: var(--cf-ink); }
+.cf-mini__status { font-size: 9.5px; font-weight: 700; align-self: flex-start; }
+
+.cf-mini__cell {
+    min-height: 30px;
+    padding: 2px 4px;
+    border-bottom: 1px solid var(--cf-border);
+    border-right: 1px solid var(--cf-border);
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Carga pedida en el periodo; rojo cuando supera el stock */
+.cf-mini__cell--load { color: var(--cf-ink); }
+.cf-mini__cell--load.is-over { background: var(--cf-overlap); color: #fff; }
+
+/* Prácticas que cruzan: relleno sólido del color del tipo; las demás, gris */
+.cf-mini__cell--overlap { background: var(--cf-overlap); color: #fff; }
+.cf-mini__cell--shortage { background: var(--cf-shortage); color: #fff; }
+.cf-mini__cell--rotation { background: var(--cf-rotation); color: #fff; }
+.cf-mini__cell--nostock { background: var(--cf-nostock); color: #fff; }
+.cf-mini__cell--off { background: #f4f4f6; }
+
+.cf-mini__actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--cf-border);
+    background: #fcfcff;
+}
+.cf-mini__actions .btn { padding: 2px 10px; font-size: 11.5px; }
+
+/* ---------- Modal "Reponer día": zona de vista previa ---------- */
+.cf-recovery-preview {
+    border: 1px solid #ecebf6;
+    background: #faf9ff;
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-height: 52px;
+}
+.cf-recovery-preview .badge { font-weight: 600; }
+.cf-recovery-preview__blocker {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: #fdecef;
+    color: #8b1a2b;
+    font-size: 12.5px;
+    margin-bottom: 4px;
+}
+.cf-recovery-preview__blocker i { font-size: 15px; line-height: 1.2; }
+
+/* ==========================================================================
+   Bandejas de resolución (Entrega 2): navegación entre semanas con conflictos,
+   pestañas con contador, bandeja por día, tabla «Sin stock» y celdas limpias.
+   ========================================================================== */
+
+/* ---------- Navegación: flechas de semanas con conflictos + chips ---------- */
+.cf-traynav__jump { white-space: nowrap; }
+
+.cf-weekchips { gap: 4px 6px; min-width: 0; }
+
+.cf-weekchip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--cf-border);
+    background: #fff;
+    color: #55556a;
+    font-size: 12px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color .15s, background-color .15s, color .15s;
+}
+.cf-weekchip:hover { text-decoration: none; color: #3f3f52; background: #faf9ff; border-color: #b9b0ec; }
+.cf-weekchip.is-active {
+    border-color: #7460ee;
+    background: #f1efff;
+    color: #4b3ac0;
+    box-shadow: 0 0 0 2px rgba(116, 96, 238, .22);
+}
+
+/* ---------- Pestañas de bandeja (navegación de página: enlaces) ---------- */
+.cf-trays { gap: 4px 6px; min-width: 0; }
+
+.cf-traytab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--cf-border);
+    background: #fff;
+    color: var(--cf-ink);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color .15s, background-color .15s, box-shadow .15s;
+}
+.cf-traytab:hover { text-decoration: none; color: var(--cf-ink); background: #faf9ff; }
+.cf-traytab__label { min-width: 0; }
+.cf-traytab__count {
+    background: rgba(43, 43, 58, .08);
+    color: #55556a;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+/* La pestaña activa se marca con subrayado (forma, no solo color) + color de su bandeja. */
+.cf-traytab.is-active { background: #fff; }
+.cf-traytab.is-active::after {
+    content: "";
+    position: absolute;
+    inset: auto 10px -1px;
+    border-bottom: 3px solid var(--tray-color, #7460ee);
+    border-radius: 2px;
+}
+.cf-traytab--pending { --tray-color: var(--cf-overlap); }
+.cf-traytab--pending.is-active { border-color: var(--cf-overlap); color: #a01523; box-shadow: 0 0 0 2px rgba(220, 53, 69, .2); }
+.cf-traytab--rotation { --tray-color: var(--cf-rotation); }
+.cf-traytab--rotation.is-active { border-color: var(--cf-rotation); color: #a3520a; box-shadow: 0 0 0 2px rgba(253, 126, 20, .2); }
+.cf-traytab--resolved { --tray-color: #2e8b60; }
+.cf-traytab--resolved.is-active { border-color: #2e8b60; color: #20603f; box-shadow: 0 0 0 2px rgba(46, 139, 96, .2); }
+.cf-traytab--nostock { --tray-color: var(--cf-nostock); }
+.cf-traytab--nostock.is-active { border-color: var(--cf-nostock); color: #49504f; box-shadow: 0 0 0 2px rgba(108, 117, 125, .22); }
+
+.cf-traynav__switch { white-space: nowrap; }
+
+/* ---------- Bandeja: título, días e ítems ---------- */
+.cf-traytitle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--cf-border);
+}
+.cf-traytitle__text {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: .6px;
+    color: #55556a;
+}
+
+.cf-trayday {
+    margin-bottom: 14px;
+    scroll-margin-top: 84px;
+}
+.cf-trayday__head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+.cf-trayday__name {
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: #4b3ac0;
+    font-size: 12.5px;
+}
+.cf-trayday__date {
+    font-weight: 800;
+    color: var(--cf-ink);
+    font-variant-numeric: tabular-nums;
+    font-size: 12.5px;
+}
+
+.cf-trayitem {
+    border: 1px solid var(--cf-border);
+    border-left: 4px solid var(--cf-overlap);
+    border-radius: 10px;
+    background: #fff;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    transition: border-color .15s, box-shadow .15s;
+}
+.cf-trayitem--overlap { border-left-color: var(--cf-overlap); }
+.cf-trayitem--shortage { border-left-color: var(--cf-shortage); }
+.cf-trayitem--rotation { border-left-color: var(--cf-rotation); }
+.cf-trayitem--nostock { border-left-color: var(--cf-nostock); }
+.cf-trayitem--ok { border-left-color: #2e8b60; }
+.cf-trayitem.is-selected { box-shadow: 0 0 0 2px rgba(116, 96, 238, .35), 0 3px 8px rgba(0, 0, 0, .12); border-color: #b9b0ec; }
+.cf-trayitem__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+.cf-trayitem__main { flex: 1 1 auto; min-width: 0; }
+.cf-trayitem__title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 13px;
+    min-width: 0;
+}
+.cf-trayitem__kind { font-size: 11px; font-weight: 700; }
+.cf-trayitem__kind--overlap { color: #a01523; border-color: rgba(220, 53, 69, .35); background: #fdecef; }
+.cf-trayitem__kind--shortage { color: #6d1830; border-color: rgba(139, 30, 63, .35); background: #f7e6ec; }
+.cf-trayitem__kind--rotation { color: #a3520a; border-color: rgba(253, 126, 20, .4); background: #fff1e2; }
+.cf-trayitem__kind--nostock { color: #49504f; border-color: rgba(108, 117, 125, .4); background: #eef0f1; }
+.cf-trayitem__periods {
+    font-size: 12px;
+    color: #55556a;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.cf-trayitem__figures {
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--cf-ink);
+    font-variant-numeric: tabular-nums;
+}
+.cf-trayitem__codes {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin-top: 6px;
+}
+.cf-trayitem__codes .badge { font-weight: 600; font-size: 11px; }
+.cf-trayitem__codes-label {
+    font-size: 10px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: #8a8a99;
+}
+.cf-trayitem__resolve { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---------- Grilla limpia: enlace "+N más" en la celda ---------- */
+.gr-cell .cf-cell-more {
+    display: block;
+    margin: 2px 4px 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: #f4f3ff;
+    border: 1px dashed #b9b0ec;
+    color: #4b3ac0;
+    font-size: 10.5px;
+    font-weight: 800;
+    text-decoration: none;
+    text-align: center;
+    transition: background-color .15s, color .15s;
+}
+.gr-cell .cf-cell-more:hover, .gr-cell .cf-cell-more:focus { text-decoration: none; color: #37299b; background: #ece9ff; }
+
+/* ---------- Bandeja «Sin stock»: ayuda y tabla apilable ---------- */
+.cf-nostock-help {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px dashed #cfd3d6;
+    border-radius: 10px;
+    background: #f6f7f8;
+    color: #49504f;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+.cf-nostock-help i { margin-top: 2px; color: var(--cf-nostock); }
+
+.cf-nostock-table { font-size: 12.5px; }
+.cf-nostock-table thead th {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: #6c6c80;
+    border-bottom: 1px solid var(--cf-border);
+}
+.cf-nostock__days, .cf-nostock__max, .cf-nostock__practices { font-variant-numeric: tabular-nums; }
+.cf-nostock__action { text-align: right; }
+
+/* En el teléfono la tabla se apila en tarjetas por artículo: sin scroll horizontal de la página. */
+@media (max-width: 575.98px) {
+    .cf-nostock-table, .cf-nostock-table tbody, .cf-nostock-table tr, .cf-nostock-table th, .cf-nostock-table td {
+        display: block;
+        width: 100%;
+    }
+    .cf-nostock-table thead { display: none; }
+    .cf-nostock-table tr {
+        border: 1px solid var(--cf-border);
+        border-radius: 10px;
+        padding: 8px 10px;
+        margin-bottom: 10px;
+        background: #fff;
+    }
+    .cf-nostock-table th[scope="row"], .cf-nostock-table td { border: none; padding: 2px 0; }
+    .cf-nostock__days, .cf-nostock__max, .cf-nostock__practices, .cf-nostock__action { padding-left: 0; }
+    .cf-nostock__days::before, .cf-nostock__max::before, .cf-nostock__practices::before {
+        content: var(--cf-label) ": ";
+        font-weight: 800;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: .4px;
+        color: #8a8a99;
+    }
+    .cf-nostock__days { --cf-label: "Días"; }
+    .cf-nostock__max { --cf-label: "Máx. pedido"; }
+    .cf-nostock__practices { --cf-label: "Prácticas"; }
+    .cf-nostock__action { margin-top: 6px; text-align: left; }
+    .cf-nostock__action .btn { width: 100%; }
+}
+
+/* ---------- Panel lateral sin selección (vista bandeja): guía ---------- */
+.cf-howto {
+    padding: 10px 12px;
+    border: 1px dashed #d9d4f2;
+    border-radius: 10px;
+    background: #fbfaff;
+}
+.cf-howto--count { background: #fff; border-style: solid; border-color: var(--cf-border); }
+.cf-howto ol { padding-left: 18px; margin-bottom: 0; }
+.cf-howto li { color: var(--cf-ink); }
+
+/* ---------- Bandeja en pantallas angostas ---------- */
+@media (max-width: 575.98px) {
+    .cf-trayitem__row { flex-direction: column; gap: 8px; }
+    .cf-trayitem__resolve { align-self: stretch; text-align: center; }
+    .cf-trayitem__periods { white-space: normal; }
+    .cf-traynav__jump .cf-traynav__arrow-text { display: none; }
+}
+
+/* ---------- Impresión ---------- */
+@media print {
+    .cf-noprint, .cf-layout__side, .gr-cell .cf-cell-more { display: none !important; }
+    .cf-layout { display: block; }
+    .cf-trayitem { break-inside: avoid; }
+}
+
+/* ==========================================================================
+   Reparto de material por práctica y periodo (Entrega 3): fichas «Repartido»,
+   bloque de reparto vigente del panel y modal con la matriz práctica × periodo.
+   ========================================================================== */
+
+/* ---------- Fichas «Repartido» (bandeja y grilla) ---------- */
+.cf-chip--ok { background: #e6f4ec; border-left-color: #2e8b60; }
+.cf-chip--resolved { background: #e6f4ec; border-left-color: #2e8b60; }
+.cf-chip__check { color: #2e8b60; }
+.cf-chip--resolved.is-selected { border-color: #2e8b60; box-shadow: 0 0 0 2px rgba(46, 139, 96, .35), 0 3px 8px rgba(0, 0, 0, .15); }
+
+.cf-tag--ok { background: #2e8b60; }
+.cf-trayitem__kind--resolved { color: #20603f; border-color: rgba(46, 139, 96, .4); background: #e6f4ec; }
+.cf-panel-head--ok { border-top-color: #2e8b60; }
+.cf-panel-head--ok .cf-panel-head__icon { color: #2e8b60; }
+.cf-mini__cell--ok { background: #2e8b60; color: #fff; }
+
+/* ---------- Panel: bloque de reparto vigente ---------- */
+.cf-alloc-actions { margin-bottom: 12px; }
+.cf-alloc-actions .btn { margin: 0 6px 6px 0; }
+
+.cf-current-alloc {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border: 1px solid #bfe6cf;
+    border-radius: 10px;
+    background: #f2faf5;
+}
+.cf-current-alloc__title {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: #20603f;
+    margin-bottom: 4px;
+}
+.cf-current-alloc__line {
+    font-size: 12.5px;
+    color: var(--cf-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Modal "Repartir material": tabla práctica × periodo ---------- */
+.cf-alloc-wrap {
+    border: 1px solid var(--cf-border);
+    border-radius: 10px;
+    /* En el teléfono la tabla desplaza dentro del modal, no la página. */
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.cf-alloc-table { font-size: 12.5px; margin-bottom: 0; }
+.cf-alloc-table thead th {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: #6c6c80;
+    border-bottom: 1px solid var(--cf-border);
+    white-space: nowrap;
+    text-align: center;
+}
+.cf-alloc__practice-head { text-align: left !important; min-width: 170px; }
+.cf-alloc__period-order { display: block; font-weight: 800; color: #4b3ac0; }
+.cf-alloc__period-time { display: block; font-weight: 600; color: #8a8a99; font-variant-numeric: tabular-nums; }
+
+.cf-alloc__practice { min-width: 170px; max-width: 230px; }
+.cf-alloc__pedido {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: #f4f3ff;
+    color: #4b3ac0;
+    font-size: 11px;
+    font-weight: 700;
+}
+.cf-alloc__cell { min-width: 74px; text-align: center; }
+.cf-alloc__cell--off { color: #b3b3c0; }
+.cf-alloc__input { width: 82px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.cf-alloc__total-label { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #6c6c80; }
+.cf-alloc__total-cell {
+    text-align: center;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    border-top: 2px solid var(--cf-border);
+    white-space: nowrap;
+}
+.cf-alloc__total-cell.is-ok .js-cf-alloc-total { color: #2e8b60; }
+.cf-alloc__total-cell.is-ok::after { content: " ✓"; color: #2e8b60; }
+.cf-alloc__total-cell.is-over .js-cf-alloc-total { color: var(--cf-overlap); }
+.cf-alloc__total-cell.is-over::after { content: " ✗"; color: var(--cf-overlap); }
+
+@media (max-width: 575.98px) {
+    .cf-alloc__input { width: 64px; }
+    .cf-alloc__practice { min-width: 150px; }
+    .modal-footer .btn { margin-bottom: 4px; }
+}

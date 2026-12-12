@@ -1,0 +1,374 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Maintenances.IndexModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@{
+    ViewData["Title"] = "L8 · Kardex";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    var hasActiveFilters = !string.IsNullOrWhiteSpace(Model.SearchTerm)
+        || Model.SelectedLaboratoryId.HasValue
+        || Model.StatusFilter.HasValue;
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                        <div class="d-md-flex align-items-center mb-4">
+                            <div>
+                                <h3 class="card-title text-dark font-weight-bold mt-2 ml-2">L8 · Kardex</h3>
+                                <h6 class="card-subtitle text-muted ml-2">Control centralizado de servicios preventivos y correctivos.</h6>
+                            </div>
+                            <div class="ml-auto mt-3 mr-2">
+                                <a asp-page="./Plan" class="btn bg-white border btn-rounded shadow-sm text-dark px-4 font-weight-bold" title="Cronograma de mantenimiento">
+                                    <i class="fas fa-clipboard-list mr-1 text-info"></i> Cronograma de mantenimiento
+                                </a>
+                            </div>
+                        </div>
+
+                        <div id="maintenanceAlertsArea" class="mb-4" style="display: none;">
+                            <div class="card shadow-sm border-0" style="border-left: 4px solid #f59e0b !important;">
+                                <div class="card-body py-3">
+                                    <div class="d-flex align-items-center mb-3">
+                                        <h5 class="font-weight-bold text-warning mb-0">
+                                            <i class="fas fa-bell mr-2"></i> Alertas de mantenimiento
+                                        </h5>
+                                        <span class="badge badge-warning badge-pill ml-2" id="maintenanceAlertsTotal" style="display: none;">0</span>
+                                    </div>
+                                    <div id="maintenanceAlertChips" class="d-flex flex-wrap mb-3"></div>
+                                    <div id="maintenanceAlertList"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-light p-3 mb-4 rounded border-left border-info">
+                            <form method="get" data-live-filter-form>
+                                <label asp-for="SearchTerm" class="sr-only">Buscar mantenimiento</label>
+                                <div class="input-group mb-3">
+                                    <div class="input-group-prepend">
+                                        <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                                    </div>
+                                    <input type="search" asp-for="SearchTerm"
+                                           class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.SearchTerm) ? "border-info" : "")"
+                                           placeholder="Buscar por equipo, inventario o responsable"
+                                           autocomplete="off"
+                                           data-live-filter-search />
+                                </div>
+
+                                <div class="d-flex flex-wrap align-items-center border-top pt-3">
+                                    <select asp-for="StatusFilter"
+                                            class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.StatusFilter.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                            asp-items="@Proyecto_Laboratorios_Univalle.Helpers.EnumHelper.GetStatusSelectList<MaintenanceStatus>()"
+                                            aria-label="Estado"
+                                            data-live-filter-control>
+                                        <option value="">Estado</option>
+                                    </select>
+                                    <select asp-for="SelectedLaboratoryId"
+                                            class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.SelectedLaboratoryId.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                            asp-items="Model.LaboratoryList"
+                                            aria-label="Laboratorio"
+                                            data-live-filter-control>
+                                        <option value="">Laboratorio</option>
+                                    </select>
+
+                                    @if (hasActiveFilters)
+                                    {
+                                        <a asp-page="./Index" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                                            <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                        </a>
+                                    }
+
+                                    <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                                        <strong class="text-dark">@Model.Maintenances.TotalCount</strong> mantenimiento(s)
+                                    </span>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-hover v-middle">
+                                <thead class="bg-light">
+                                    <tr class="small uppercase font-weight-bold">
+                                        <th>Equipamiento</th>
+                                        <th>Servicio / Tipo</th>
+                                        <th>Responsable</th>
+                                        <th class="text-center">Fecha Ejecución</th>
+                                        <th class="text-center">Situación</th>
+                                        <th class="text-center">Opciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (Model.Maintenances == null || !Model.Maintenances.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="6" class="text-center py-5 text-muted italic font-weight-bold">
+                                                <i class="fas fa-calendar-times fa-3x mb-3 d-block opacity-2"></i>
+                                                Sin registros encontrados para la búsqueda actual.
+                                            </td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        foreach (var item in Model.Maintenances)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <div class="d-flex align-items-center">
+                                                        <div>
+                                                            <h6 class="m-b-0 font-weight-bold text-dark">@item.EquipmentUnit?.Equipment?.Name</h6>
+                                                            <span class="text-muted small">Inv: @item.EquipmentUnit?.InventoryNumber</span>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <div class="text-dark font-weight-bold">
+                                                        @(Html.DisplayFor(modelItem => item.MaintenanceType))
+                                                    </div>
+                                                    <small class="text-muted d-block text-truncate" style="max-width: 150px;">
+                                                        @(item.Description ?? "Sin descripción")
+                                                    </small>
+                                                </td>
+                                                <td>
+                                                    <div class="small font-weight-bold">@(item.Technician?.FullName ?? "-")</div>
+                                                    <small class="text-muted">Técnico Asignado</small>
+                                                </td>
+                                                <td class="text-center">
+                                                    <div class="small font-weight-bold">@(item.ScheduledDate?.ToString("dd/MM/yyyy") ?? "-")</div>
+                                                    <small class="text-muted">Programado</small>
+                                                    @if (item.ScheduledDate.HasValue && item.Status != MaintenanceStatus.Completed && item.Status != MaintenanceStatus.Cancelled)
+                                                    {
+                                                        if (item.ScheduledDate.Value.Date < BoliviaTime.Today)
+                                                        {
+                                                            <div class="mt-1">
+                                                                <span class="badge badge-danger px-2 font-weight-bold"><i class="fas fa-exclamation-triangle mr-1"></i>VENCIDO</span>
+                                                            </div>
+                                                        }
+                                                        else if (item.ScheduledDate.Value.Date == BoliviaTime.Today)
+                                                        {
+                                                            <div class="mt-1">
+                                                                <span class="badge badge-warning px-2 font-weight-bold"><i class="fas fa-calendar-day mr-1"></i>HOY</span>
+                                                            </div>
+                                                        }
+                                                    }
+                                                </td>
+                                                <td class="text-center">
+                                                    @{
+                                                        var (statusClass, statusText) = item.Status switch
+                                                        {
+                                                            MaintenanceStatus.Pending => ("badge-warning", "PENDIENTE"),
+                                                            MaintenanceStatus.InProgress => ("badge-warning", "EN EJECUCIÓN"),
+                                                            MaintenanceStatus.Scheduled => ("badge-info", "PROGRAMADO"),
+                                                            MaintenanceStatus.Completed => ("badge-success", "COMPLETADO"),
+                                                            MaintenanceStatus.Cancelled => ("badge-danger", "CANCELADO"),
+                                                            _ => ("badge-secondary", "DESCONOCIDO")
+                                                        };
+                                                    }
+                                                    <span class="badge @statusClass px-3 py-1 font-weight-bold">@statusText</span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <div class="btn-group shadow-sm">
+                                                        <a asp-page="./Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-warning btn-rounded" title="Editar">
+                                                            <i class="fas fa-edit"></i>
+                                                        </a>
+                                                        <a asp-page="./Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-info btn-rounded mx-1" title="Detalles">
+                                                            <i class="fas fa-search-plus"></i>
+                                                        </a>
+                                                        <a asp-page="/EquipmentUnits/Kardex" asp-route-id="@item.EquipmentUnitId" class="btn btn-sm btn-outline-primary btn-rounded mr-1" title="Historial del equipo">
+                                                            <i class="fas fa-history"></i>
+                                                        </a>
+                                                        <a asp-page="./Delete" asp-route-id="@item.Id" class="btn btn-sm btn-outline-danger btn-rounded" title="Eliminar">
+                                                            <i class="fas fa-trash"></i>
+                                                        </a>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @{
+                            var pager = PagerModel.From(Model.Maintenances!, new Dictionary<string, string?> { ["searchTerm"] = Model.SearchTerm, ["statusFilter"] = Model.StatusFilter?.ToString(), ["selectedLaboratoryId"] = Model.SelectedLaboratoryId?.ToString() }, itemLabel: "mantenimientos");
+                        }
+                        <partial name="_Pager" model="pager" />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+@section Styles {
+    <style>
+        .v-middle td { vertical-align: middle !important; }
+        .uppercase { text-transform: uppercase; letter-spacing: 0.5px; }
+        .drop-shadow { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.05)); }
+        .italic { font-style: italic; }
+        .opacity-2 { opacity: 0.2; }
+        .border-left-3 { border-left-width: 3px !important; }
+        .btn-white { background: #fff; color: #67757c; border: 1px solid #e9ecef; }
+        .btn-white:hover { background: #f8f9fa; }
+    </style>
+}
+
+@section Scripts {
+    @* SweetAlert2 ya la carga el layout (_Layout.cshtml). *@
+    <script>
+        $(function () {
+             $('[data-toggle="tooltip"]').tooltip();
+
+             function escapeHtml(value) {
+                 return $('<div/>').text(value || '').html();
+             }
+
+             function sanitizeIconClass(value) {
+                 return value && /^[a-z0-9\-\s]+$/i.test(value) ? value : 'fas fa-wrench text-info';
+             }
+
+             function getSafeNotificationUrl(url) {
+                 return url && typeof url === 'string' && url.indexOf('/') === 0 && url.indexOf('//') !== 0 ? url : '';
+             }
+
+             function urgencyColor(urgency) {
+                 return urgency === 'danger' ? '#ef4444'
+                     : urgency === 'warning' ? '#f59e0b'
+                     : urgency === 'success' ? '#22c55e'
+                     : urgency === 'secondary' ? '#6c757d'
+                     : '#3b82f6';
+             }
+
+             function isVisibleItem(item) {
+                 return !(window.LabNotifications && item.id < 0 && item.syntheticKey && window.LabNotifications.isSnoozed(item.syntheticKey));
+             }
+
+             // ─── Fila de chips/contadores ───
+             function renderAlertChips(groupCounts, items) {
+                 const $chips = $('#maintenanceAlertChips');
+                 $chips.empty();
+
+                 const chipDefs = [
+                     { key: 'vencidos',   label: 'Vencidos',            color: 'danger',  icon: 'fas fa-exclamation-triangle' },
+                     { key: 'hoy',        label: 'Para hoy',            color: 'warning', icon: 'fas fa-calendar-day' },
+                     { key: 'proximos',   label: 'Próximos 7 días',     color: 'info',    icon: 'fas fa-tools' },
+                     { key: 'preventivo', label: 'Preventivo sugerido', color: 'primary', icon: 'fas fa-calendar-check' }
+                 ];
+
+                 chipDefs.forEach(function(def) {
+                     const count = (groupCounts && groupCounts[def.key]) || 0;
+                     if (count <= 0) return;
+                     $chips.append(
+                         '<span class="badge badge-' + def.color + ' px-3 py-2 mb-1 mr-2 font-weight-bold" style="font-size: 0.8rem;">' +
+                         '<i class="' + def.icon + ' mr-1"></i>' + escapeHtml(def.label) + ': ' + count +
+                         '</span>'
+                     );
+                 });
+
+                 const assignedCount = items.filter(function(item) { return item.id > 0; }).length;
+                 if (assignedCount > 0) {
+                     $chips.append(
+                         '<span class="badge badge-dark px-3 py-2 mb-1 mr-2 font-weight-bold" style="font-size: 0.8rem;">' +
+                         '<i class="fas fa-clipboard-check mr-1"></i>Asignaciones: ' + assignedCount +
+                         '</span>'
+                     );
+                 }
+             }
+
+             // ─── Lista de avisos (hasta 8) ───
+             function appendAlertItem(item) {
+                 const id = parseInt(item.id, 10) || 0;
+                 const isPersisted = id > 0;
+                 const safeUrl = getSafeNotificationUrl(item.url);
+                 const borderColor = urgencyColor(item.urgency);
+
+                 const $row = $('<div/>', {
+                     class: 'd-flex align-items-start px-3 py-2 mb-2 rounded js-maintenance-alert',
+                     style: 'border-left: 4px solid ' + borderColor + '; background: ' + (item.urgency === 'danger' ? '#fef2f2' : '#f8f9fa') + ';'
+                 });
+                 $row.attr('data-notification-id', id);
+                 if (item.syntheticKey) $row.attr('data-synthetic-key', item.syntheticKey);
+
+                 // Icono
+                 const $iconWrap = $('<span/>', {
+                     class: 'btn btn-circle btn-light-info mr-3 flex-shrink-0',
+                     style: 'width:42px; height:42px; line-height:42px; text-align:center;'
+                 });
+                 $('<i/>', { class: sanitizeIconClass(item.icon) }).appendTo($iconWrap);
+
+                 // Cuerpo
+                 const $body = $('<div/>', { class: 'flex-grow-1' });
+                 $('<h6/>', { class: 'font-weight-bold mb-1 text-dark' }).text(item.title || 'Notificación').appendTo($body);
+                 $('<p/>', { class: 'mb-0 small text-muted' }).text(item.message || '').appendTo($body);
+                 $('<small/>', { class: 'text-muted' })
+                     .append($('<i/>', { class: 'far fa-clock mr-1' }))
+                     .append(document.createTextNode(item.time || ''))
+                     .appendTo($body);
+
+                 // Acciones
+                 const $actions = $('<div/>', { class: 'ml-3 d-flex align-items-center flex-shrink-0' });
+
+                 if (safeUrl) {
+                     $('<a/>', {
+                         href: safeUrl,
+                         class: 'btn btn-sm btn-info btn-rounded px-3 font-weight-bold shadow-sm mr-1',
+                         title: 'Ver detalle'
+                     }).text('Ver').append($('<i/>', { class: 'fas fa-arrow-right ml-1' })).appendTo($actions);
+                 }
+
+                 const $actionBtn = $('<button/>', {
+                     type: 'button',
+                     class: 'btn btn-sm btn-outline-secondary btn-rounded',
+                     title: isPersisted ? 'Marcar como leída' : 'Posponer hasta mañana'
+                 }).html('<i class="' + (isPersisted ? 'fas fa-check' : 'far fa-clock') + '"></i>');
+                 $actionBtn.on('click', function(e) {
+                     e.preventDefault();
+                     if (isPersisted) {
+                         if (window.LabNotifications) {
+                             window.LabNotifications.markAsRead(id).always(function() { refreshAfterAction($row); });
+                         } else {
+                             refreshAfterAction($row);
+                         }
+                     } else if (item.syntheticKey) {
+                         if (window.LabNotifications) window.LabNotifications.snooze(item.syntheticKey);
+                         refreshAfterAction($row);
+                     }
+                 });
+                 $actions.append($actionBtn);
+
+                 $row.append($iconWrap, $body, $actions);
+                 $('#maintenanceAlertList').append($row);
+             }
+
+             function refreshAfterAction($row) {
+                 $row.fadeOut(200, function() { $(this).remove(); });
+                 setTimeout(loadMaintenanceAlerts, 250);
+             }
+
+             // ─── Carga de alertas ───
+             function loadMaintenanceAlerts() {
+                 $.get('/Api/Notifications?handler=Unread&scope=maintenance&take=50', function(data) {
+                     const $area = $('#maintenanceAlertsArea');
+                     const $list = $('#maintenanceAlertList');
+                     const $chips = $('#maintenanceAlertChips');
+
+                     const items = (data.items || []).filter(isVisibleItem);
+                     if (items.length === 0) {
+                         $list.empty();
+                         $chips.empty();
+                         $area.slideUp();
+                         return;
+                     }
+
+                     $list.empty();
+                     renderAlertChips(data.groupCounts || {}, items);
+
+                     const $total = $('#maintenanceAlertsTotal');
+                     $total.text(data.count || items.length).show();
+
+                     items.slice(0, 8).forEach(appendAlertItem);
+                     $area.slideDown();
+                 });
+             }
+
+             loadMaintenanceAlerts();
+        });
+    </script>
+}

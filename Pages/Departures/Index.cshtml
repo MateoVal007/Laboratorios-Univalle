@@ -1,0 +1,237 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Departures.IndexModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+
+@{
+    ViewData["Title"] = "L3 · Salidas";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    var hasActiveFilters = !string.IsNullOrWhiteSpace(Model.SearchTerm)
+        || Model.FilterType.HasValue
+        || Model.FilterStatus.HasValue
+        || Model.FilterLaboratoryId.HasValue;
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show mx-4 mt-3" role="alert">
+        <i class="fas fa-exclamation-triangle mr-2"></i> @TempData["Error"]
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-body">
+                <div class="d-md-flex align-items-center mb-4">
+                    <div>
+                        <h3 class="card-title text-dark font-weight-bold mt-2 ml-2">L3 · Salidas</h3>
+                        <h6 class="card-subtitle text-muted ml-2">Préstamos y salidas por mantenimiento externo.</h6>
+                    </div>
+                    <div class="ml-auto mt-3">
+                        <a asp-page="Create" class="btn bg-white border btn-rounded shadow-sm text-dark px-4 font-weight-bold">
+                            <i class="fas fa-plus-circle mr-1 text-warning"></i> Nueva Salida
+                        </a>
+                    </div>
+                </div>
+
+                <!-- FILTROS -->
+                <div class="bg-light p-3 mb-4 rounded border-left border-info">
+                    <form method="get" data-live-filter-form>
+                        <label asp-for="SearchTerm" class="sr-only">Buscar salida</label>
+                        <div class="input-group mb-3">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                            </div>
+                            <input type="search" asp-for="SearchTerm"
+                                   class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.SearchTerm) ? "border-info" : "")"
+                                   placeholder="Buscar por equipo, inventario o responsable"
+                                   autocomplete="off"
+                                   data-live-filter-search />
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center border-top pt-3">
+                            <select asp-for="FilterType"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.FilterType.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="Html.GetEnumSelectList<DepartureType>()"
+                                    aria-label="Tipo de salida"
+                                    data-live-filter-control>
+                                <option value="">Tipo de salida</option>
+                            </select>
+                            <select asp-for="FilterStatus"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.FilterStatus.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="Html.GetEnumSelectList<LoanStatus>()"
+                                    aria-label="Estado"
+                                    data-live-filter-control>
+                                <option value="">Estado</option>
+                            </select>
+                            <select asp-for="FilterLaboratoryId"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.FilterLaboratoryId.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="Model.LaboratoriesList"
+                                    aria-label="Laboratorio"
+                                    data-live-filter-control>
+                                <option value="">Laboratorio</option>
+                            </select>
+
+                            @if (hasActiveFilters)
+                            {
+                                <a asp-page="./Index" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                                    <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                </a>
+                            }
+
+                            <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                                <strong class="text-dark">@Model.Departures.TotalCount</strong> salida(s)
+                            </span>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover v-middle">
+                        <thead class="bg-light">
+                            <tr class="small uppercase font-weight-bold">
+                                <th>Equipo / Unidad</th>
+                                <th>Responsable</th>
+                                <th class="text-center">Tipo</th>
+                                <th class="text-center">Fecha Salida</th>
+                                <th class="text-center">Retorno Est.</th>
+                                <th class="text-center">Estado</th>
+                                <th class="text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Departures.Any())
+                            {
+                                <tr>
+                                    <td colspan="7" class="text-center py-5 text-muted italic font-weight-bold">
+                                        <i class="fas fa-inbox fa-3x mb-3 d-block opacity-2"></i>
+                                        No hay salidas registradas.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                foreach (var item in Model.Departures)
+                                {
+                                    <tr>
+                                        <td>
+                                            @if (item.PlanningId.HasValue)
+                                            {
+                                                var planningCode = string.IsNullOrEmpty(item.Planning?.Code)
+                                                    ? $"PRA-{item.PlanningId:00000}"
+                                                    : item.Planning.Code;
+                                                <div class="d-flex align-items-center">
+                                                    <div>
+                                                        <h6 class="m-b-0 font-weight-bold text-dark">@(item.Code ?? $"SAL-{item.Id:00000}")</h6>
+                                                        <small class="text-muted italic">Práctica @planningCode@(string.IsNullOrWhiteSpace(item.Planning?.PracticeName) ? "" : $" · {item.Planning.PracticeName}")</small>
+                                                        @{
+                                                            var origen = item.OriginLaboratory?.Code;
+                                                            var ambiente = item.Planning?.Laboratory?.Code;
+                                                        }
+                                                        @if (origen != null || ambiente != null)
+                                                        {
+                                                            <small class="text-muted italic d-block">@(origen == null ? "" : $"Origen: {origen}")@(origen != null && ambiente != null ? " · " : "")@(ambiente == null ? "" : $"Laboratorio: {ambiente}")</small>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="d-flex align-items-center">
+                                                    <div>
+                                                        <h6 class="m-b-0 font-weight-bold text-dark">@item.EquipmentUnit?.Equipment?.Name</h6>
+                                                        <small class="text-muted italic">Inv: @item.EquipmentUnit?.InventoryNumber</small>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </td>
+                                        <td class="v-middle">
+                                            <div class="text-dark font-weight-bold">@item.Borrower?.FullName</div>
+                                            <small class="text-muted italic">Solicitante</small>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            @if (item.PlanningId.HasValue)
+                                            {
+                                                <span class="badge badge-success px-3 py-1 font-weight-bold">PRÁCTICA</span>
+                                            }
+                                            else
+                                            {
+                                                var (tClass, tText) = item.Type switch
+                                                {
+                                                    DepartureType.ExternalLoan => ("badge-info", "PRÉSTAMO EXT."),
+                                                    DepartureType.InternalLoan => ("badge-primary", "PRÉSTAMO INT."),
+                                                    DepartureType.ExternalMaintenance => ("badge-warning", "MANT. EXT."),
+                                                    DepartureType.InternalMaintenance => ("badge-warning", "MANT. INT."),
+                                                    DepartureType.DefinitiveExit => ("badge-danger", "BAJA DEFINITIVA"),
+                                                    _ => ("badge-secondary", "DESCONOCIDO")
+                                                };
+                                                <span class="badge @tClass px-3 py-1 font-weight-bold">@tText</span>
+                                            }
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            <div class="text-dark">@item.DepartureDate.ToString("dd/MM/yyyy")</div>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            <div class="text-danger font-weight-bold">@(item.EstimatedReturnDate?.ToString("dd/MM/yyyy") ?? "Pendiente por evidencia")</div>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            @{
+                                                var (sClass, sText) = item.Status switch
+                                                {
+                                                    LoanStatus.Active => ("badge-warning", "ACTIVO"),
+                                                    LoanStatus.Returned => ("badge-success", "DEVUELTO"),
+                                                    LoanStatus.Overdue => ("badge-danger", "VENCIDO"),
+                                                    LoanStatus.Cancelled => ("badge-secondary", "CANCELADO"),
+                                                    _ => ("badge-secondary", "DESCONOCIDO")
+                                                };
+                                            }
+                                            <span class="badge @sClass px-3 py-1 font-weight-bold">@sText</span>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            <div class="btn-group">
+                                                <a asp-page="./Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-info btn-rounded mx-1 shadow-sm" title="Ver Detalles">
+                                                    <i class="fas fa-search-plus"></i>
+                                                </a>
+                                                @if (item.PlanningId.HasValue)
+                                                {
+                                                    <a href="/LaboratoryOperations/L3?id=@item.PlanningId" class="btn btn-sm btn-outline-warning btn-rounded shadow-sm" title="Gestionar la entrega y devolución de material">
+                                                        <i class="fas fa-clipboard-check"></i>
+                                                    </a>
+                                                }
+                                                else
+                                                {
+                                                    <a asp-page="./Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-warning btn-rounded shadow-sm" title="Editar">
+                                                        <i class="fas fa-edit"></i>
+                                                    </a>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @{
+                    var pager = PagerModel.From(Model.Departures, new Dictionary<string, string?> { ["SearchTerm"] = Model.SearchTerm, ["FilterType"] = Model.FilterType?.ToString(), ["FilterStatus"] = Model.FilterStatus?.ToString(), ["FilterLaboratoryId"] = Model.FilterLaboratoryId?.ToString() }, itemLabel: "salidas");
+                }
+                <partial name="_Pager" model="pager" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <style>
+        .v-middle td { vertical-align: middle !important; }
+        .opacity-2 { opacity: 0.2; }
+        .uppercase { text-transform: uppercase; letter-spacing: 0.5px; }
+        .italic { font-style: italic; }
+        .drop-shadow { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.05)); }
+    </style>
+}

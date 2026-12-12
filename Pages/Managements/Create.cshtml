@@ -1,0 +1,153 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Managements.CreateModel
+
+@{
+    ViewData["Title"] = "Nueva gestión de mantenimiento";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+}
+
+<partial name="_PageHelp" model='"Managements.Create"' />
+
+<div class="row page-titles">
+    <div class="col-md-5 align-self-center">
+        <h3 class="text-themecolor">Nueva gestión de mantenimiento</h3>
+    </div>
+    <div class="col-md-7 align-self-center">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-page="./Index">Gestiones de mantenimiento</a></li>
+            <li class="breadcrumb-item active">Crear registro</li>
+        </ol>
+    </div>
+</div>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-lg-8 mx-auto">
+            <div class="card shadow-sm border-top-info">
+                <div class="card-header bg-white">
+                    <h4 class="m-b-0 text-dark font-weight-bold"><i class="fas fa-magic text-info"></i> Nueva gestión de mantenimiento</h4>
+                    <p class="text-muted mb-0 font-12">Defina el periodo que agrupará los planes y actividades de mantenimiento.</p>
+                </div>
+                <div class="card-body">
+                    <form method="post" id="create-management-form" data-active-code="@Model.ActiveSameTypeCode">
+                        <div asp-validation-summary="ModelOnly" class="text-danger mb-3 font-weight-bold"></div>
+
+                        <input type="hidden" asp-for="Input.Type" />
+                                
+                        @if (Model.Input.Type == ManagementType.Corrective)
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                <i class="fas fa-exclamation-triangle"></i> Está creando una <strong>gestión correctiva semestral</strong>. No agrega equipos automáticamente; agrupará las fallas reportadas mediante solicitudes de servicio técnico durante el semestre y puede convivir con la gestión preventiva activa del mismo semestre.
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="alert alert-info" role="alert">
+                                <i class="fas fa-info-circle"></i> Al guardar, elegirá los equipos que entran en la gestión (Planificar activos) y luego podrá abrir el asistente.
+                            </div>
+                        }
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label asp-for="Input.Year" class="control-label font-weight-bold"></label>
+                                <input asp-for="Input.Year" class="form-control" type="number" />
+                                <span asp-validation-for="Input.Year" class="text-danger"></span>
+                            </div>
+
+                            <div class="col-md-6 mb-3">
+                                <label asp-for="Input.Semester" class="control-label font-weight-bold"></label>
+                                <select asp-for="Input.Semester" class="form-control custom-select">
+                                    <option value="1">Semestre 1 (Enero - Junio)</option>
+                                    <option value="2">Semestre 2 (Julio - Diciembre)</option>
+                                </select>
+                                <span asp-validation-for="Input.Semester" class="text-danger"></span>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label asp-for="Input.StartDate" class="control-label font-weight-bold"></label>
+                                <input asp-for="Input.StartDate" class="form-control" type="date" ff-kind="date" />
+                                <span asp-validation-for="Input.StartDate" class="text-danger"></span>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label asp-for="Input.PlannedEndDate" class="control-label font-weight-bold"></label>
+                                <input asp-for="Input.PlannedEndDate" class="form-control" type="date" ff-kind="date" data-ff-after="Input_StartDate" data-ff-after-msg="La fecha de cierre planificada no puede ser anterior a la fecha de inicio." />
+                                <span asp-validation-for="Input.PlannedEndDate" class="text-danger"></span>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-12 mb-3">
+                                <label asp-for="Input.Description" class="control-label font-weight-bold"></label>
+                                <textarea asp-for="Input.Description" class="form-control" rows="3" placeholder="Observaciones generales de esta gestión..."></textarea>
+                                <span asp-validation-for="Input.Description" class="text-danger"></span>
+                            </div>
+                        </div>
+
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label asp-for="Input.Status" class="control-label font-weight-bold"></label>
+                                <select asp-for="Input.Status" class="form-control custom-select" 
+                                        asp-items="Html.GetEnumSelectList<Proyecto_Laboratorios_Univalle.Models.Enums.ManagementStatus>().Where(x => x.Value != ((int)Proyecto_Laboratorios_Univalle.Models.Enums.ManagementStatus.Deleted).ToString())">
+                                </select>
+                                <span asp-validation-for="Input.Status" class="text-danger"></span>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label asp-for="Input.FacultyId" class="control-label font-weight-bold"></label>
+                                <select asp-for="Input.FacultyId" class="form-control custom-select" asp-items="Model.FacultyList">
+                                    <option value="">-- Seleccione Facultad --</option>
+                                </select>
+                                <span asp-validation-for="Input.FacultyId" class="text-danger"></span>
+                            </div>
+                        </div>
+
+                        <hr />
+                        <div class="d-flex justify-content-end mt-4">
+                            <a asp-page="./Index" class="btn btn-outline-secondary btn-rounded mr-2">Cancelar</a>
+                            <button type="submit" class="btn btn-info btn-rounded shadow-sm px-4">
+                                <i class="fas fa-save mr-1"></i> Crear gestión
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // H-003: activar una gestión cierra (Completada, sin vuelta atrás) la Activa anterior del mismo tipo: se confirma antes.
+        $(function () {
+            var form = document.getElementById('create-management-form');
+            if (!form) return;
+            form.addEventListener('submit', function (event) {
+                var activeCode = form.dataset.activeCode || '';
+                var status = form.querySelector('[name="Input.Status"]');
+                if (form.dataset.confirmed === 'true' || !activeCode || !status || status.value !== '0' || typeof Swal === 'undefined') {
+                    return true;
+                }
+                event.preventDefault();
+                Swal.fire({
+                    title: 'Crear gestión activa',
+                    text: 'Se cerrará la gestión activa ' + activeCode + ' del mismo tipo (quedará Completada y no se puede reabrir). ¿Desea continuar?',
+                    type: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#10b981',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Sí, crear y activar',
+                    cancelButtonText: 'Cancelar'
+                }).then(function (result) {
+                    if (result && (result.isConfirmed === true || result.value === true)) {
+                        form.dataset.confirmed = 'true';
+                        HTMLFormElement.prototype.submit.call(form);
+                    }
+                });
+                return false;
+            });
+        });
+    </script>
+}

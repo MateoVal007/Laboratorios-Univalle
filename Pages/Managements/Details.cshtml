@@ -1,0 +1,1269 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Managements.DetailsModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Panel de la gestión";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    var isManagementActive = Model.Management.Status == ManagementStatus.Active;
+    // Variables L-48 (usadas solo cuando ActiveTab == l48, declaradas aqui para evitar RZ1010)
+    var l48Sem      = Model.Management.Semester;
+    var l48Year     = Model.Management.Year;
+    var l48Col1Name = l48Sem == 1 ? $"Jun {l48Year}" : $"Dic {l48Year}";
+    var l48Col2Name = l48Sem == 1 ? $"Jul {l48Year}" : $"Ene {l48Year + 1}";
+    var isCorrective = Model.Management.Type == ManagementType.Corrective;
+    var globalProgressJs = Model.GlobalProgress.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var remainingProgressJs = Math.Max(0, 100 - Model.GlobalProgress).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    var hasHealthyAssetFilters = Model.LabFilterId.HasValue;
+    var hasScheduleFilters = Model.LabFilterId.HasValue
+        || Model.TechFilterId.HasValue
+        || !string.IsNullOrWhiteSpace(Model.CategoryFilter)
+        || (!string.IsNullOrWhiteSpace(Model.StatusFilter) && Model.StatusFilter != "Todos");
+    // Gestiones históricas importadas: sin registros del wizard (ManagementPlans vacío)
+    // se muestran los datos importados del Excel del cliente en modo solo lectura.
+    // Histórica = tipo PorConfirmar (importada del Excel) y sin planes del wizard. Una gestión nueva
+    // (Preventiva/Correctiva) sin planes sigue usando la vista normal del wizard.
+    var hasWizardPlans = Model.Management.ManagementPlans.Any()
+        || Model.Management.Type != Proyecto_Laboratorios_Univalle.Models.Enums.ManagementType.PorConfirmar;
+}
+
+<partial name="_PageHelp" model='"Managements.Details"' />
+
+@section Styles {
+    <style> 
+        /* Badge soft colors */
+        .badge-soft-success { background: #d1fae5; color: #065f46; }
+        .badge-soft-danger  { background: #fef2f2; color: #991b1b; }
+
+        /* Wizard utilities (same as Index) */
+        .wizard-title    { font-size: 1.5rem; font-weight: 800; color: #012970; }
+        .wizard-subtitle { font-size: 0.85rem; color: #899bbd; }
+
+        /* Metric tiles (modern style from AssetView) */
+        .asset-metric-tile {
+            min-height: 134px;
+            border-radius: 8px;
+            color: #fff;
+            box-shadow: 0 10px 24px rgba(15, 23, 42, .12);
+            overflow: hidden;
+            position: relative;
+            transition: transform .18s ease, box-shadow .18s ease;
+            display: block;
+            text-decoration: none !important;
+        }
+        .asset-metric-tile:hover { transform: translateY(-3px); box-shadow: 0 16px 30px rgba(15, 23, 42, .16); }
+        .asset-metric-tile:after {
+            content: "";
+            width: 96px; height: 96px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .14);
+            position: absolute;
+            right: -24px; top: -24px;
+        }
+        .asset-metric-icon {
+            width: 42px; height: 42px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, .18);
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 18px;
+        }
+        .asset-metric-value {
+            font-size: 2rem;
+            line-height: 1;
+            letter-spacing: 0;
+        }
+        .asset-bg-blue   { background: linear-gradient(135deg, #2962ff, #36a3ff); }
+        .asset-bg-green  { background: linear-gradient(135deg, #00c292, #48d65b); }
+        .asset-bg-amber  { background: linear-gradient(135deg, #ffb22b, #ff8f00); }
+        .asset-bg-purple { background: linear-gradient(135deg, #7460ee, #a163f7); }
+        .asset-bg-red    { background: linear-gradient(135deg, #f62d51, #ff6b6b); }
+        .asset-bg-cyan   { background: linear-gradient(135deg, #03a9f3, #4fc3f7); }
+        .asset-bg-slate  { background: linear-gradient(135deg, #475569, #64748b); }
+
+        /* Nav tabs override */
+        .nav-tabs .nav-link { color: #64748b; font-weight: 600; }
+        .nav-tabs .nav-link.active { color: #012970; font-weight: 700; border-bottom: 2px solid #4154f1; }
+
+        /* Chart containers */
+        .chart-container-detail { height: 240px; position: relative; }
+
+        /* L-48 table */
+        #tableL48 thead th { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; }
+        #tableL48 tbody td { vertical-align: middle; }
+    </style>
+}
+
+<div class="container-fluid py-4">
+
+    <!-- CABECERA DE LA GESTIÓN -->
+    <div class="d-flex justify-content-between align-items-start mb-4 flex-wrap">
+        <div>
+            <h1 class="wizard-title mb-1">@(isCorrective ? "Mantenimiento correctivo" : Model.Management.Type == ManagementType.PorConfirmar ? "Mantenimiento importado por revisar" : "Mantenimiento preventivo") @Model.Management.Code</h1>
+            <p class="wizard-subtitle">
+                @(string.IsNullOrEmpty(Model.Management.Description)
+                    ? (isCorrective ? "Gestión semestral de fallas correctivas." : "Resumen de indicadores para este período administrativo.")
+                    : Model.Management.Description)
+            </p>
+        </div>
+        <div class="d-flex flex-wrap">
+            @if (isManagementActive)
+            {
+                if (!isCorrective)
+                {
+                    <a asp-page="./PlanAssets" asp-route-id="@Model.Management.Id" class="btn rounded-pill px-3 font-weight-bold shadow-sm mr-2" style="color: #7c3aed; border-color: #7c3aed; background: #f5f3ff;">
+                        <i class="fas fa-tasks mr-2"></i>Planificar Activos
+                    </a>
+                    <a asp-page="/Index" asp-route-ShowWizard="true" asp-route-ManagementId="@Model.Management.Id" class="btn rounded-pill px-3 font-weight-bold shadow-sm mr-2" style="background-color: #334155; color: white;">
+                        <i class="fas fa-play mr-2"></i>Abrir asistente
+                    </a>
+                }
+                else
+                {
+                    <a asp-page="/Index" asp-route-ShowWizard="true" asp-route-ManagementId="@Model.Management.Id" class="btn btn-danger rounded-pill px-3 font-weight-bold shadow-sm mr-2">
+                        <i class="fas fa-exclamation-triangle mr-2"></i>Reportar falla
+                    </a>
+                }
+            }
+            else
+            {
+                <button class="btn btn-light border rounded-pill px-3 font-weight-bold mr-2" disabled>
+                    <i class="fas fa-lock mr-2"></i>Histórico Inmutable
+                </button>
+            }
+            <a asp-page="/Reports/Index" asp-route-managementId="@Model.Management.Id" class="btn rounded-pill px-3 font-weight-bold shadow-sm text-white mr-2" style="background-color: #0ea5e9;">
+                <i class="fas fa-file-pdf mr-2"></i>Reportes Oficiales
+            </a>
+            <form method="post" asp-page-handler="UpdateActiveManagement" asp-route-id="@Model.Management.Id" class="d-inline mr-2">
+                <button type="submit" class="btn rounded-pill px-3 font-weight-bold shadow-sm text-white" style="background-color:#10b981;" title="Vuelve a calcular los contadores de la gestión a partir de los registros">
+                    <i class="fas fa-sync-alt mr-2"></i>Recalcular avance
+                </button>
+            </form>
+            <a asp-page="./Index" class="btn btn-light border rounded-pill px-4">
+                <i class="fas fa-arrow-left mr-2"></i>Volver al listado
+            </a>
+        </div>
+    </div>
+
+    <!-- TABS DE NAVEGACIÓN -->
+    <ul class="nav nav-tabs border-bottom mb-4" id="gestionTabs" role="tablist">
+        <li class="nav-item">
+            <a class="nav-link @(Model.ActiveTab == "dashboard" ? "active" : "")"
+               href="?id=@Model.Management.Id&ActiveTab=dashboard">
+                <i class="fas fa-chart-pie mr-1"></i> Panel
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @(Model.ActiveTab == "l48" || Model.ActiveTab == "" ? "active" : "")"
+               href="?id=@Model.Management.Id&ActiveTab=l48">
+                <i class="fas fa-table mr-1"></i> @(isCorrective ? "Fallas Registradas" : "Cronograma de mantenimiento")
+            </a>
+        </li>
+        @if (!isCorrective)
+        {
+            <li class="nav-item">
+                <a class="nav-link @(Model.ActiveTab == "sanos" ? "active" : "")"
+                   href="?id=@Model.Management.Id&ActiveTab=sanos">
+                    <i class="fas fa-heartbeat mr-1"></i> Activos Sanos
+                </a>
+            </li>
+        }
+        <li class="nav-item">
+            <a class="nav-link @(Model.ActiveTab == "calendario" ? "active" : "")"
+               href="?id=@Model.Management.Id&ActiveTab=calendario">
+                <i class="fas fa-calendar-alt mr-1"></i> Calendario
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link @(Model.ActiveTab == "editar" ? "active" : "")"
+               href="?id=@Model.Management.Id&ActiveTab=editar">
+                <i class="fas fa-edit mr-1"></i> Editar
+            </a>
+        </li>
+    </ul>
+
+    <!-- ===== TAB: DASHBOARD ===== -->
+    @if (Model.ActiveTab == "dashboard")
+    {
+        @if (!hasWizardPlans)
+        {
+            <!-- GESTIÓN HISTÓRICA: contadores reales importados del Excel del cliente -->
+            <div class="row mb-3">
+                <!-- L-48 Planes -->
+                <div class="col-6 col-md-3 mb-3">
+                    <a asp-page="/Maintenances/Plan" asp-route-ManagementId="@Model.Management.Id" class="asset-metric-tile asset-bg-blue p-3" title="Ver el cronograma de mantenimiento importado de esta gestión">
+                        <div class="asset-metric-icon mb-3"><i class="fas fa-clipboard-list"></i></div>
+                        <div class="asset-metric-value font-weight-bold">@Model.HistoricalCountsInfo.L48Plans</div>
+                        <div class="font-weight-bold mt-2">Planes del cronograma</div>
+                    </a>
+                </div>
+                <!-- L-8 Mantenimientos -->
+                <div class="col-6 col-md-3 mb-3">
+                    <div class="asset-metric-tile asset-bg-red p-3">
+                        <div class="asset-metric-icon mb-3"><i class="fas fa-wrench"></i></div>
+                        <div class="asset-metric-value font-weight-bold">@Model.HistoricalCountsInfo.L8Maintenances</div>
+                        <div class="font-weight-bold mt-2">L8 · Kardex</div>
+                    </div>
+                </div>
+                <!-- L-6 Verificaciones -->
+                <div class="col-6 col-md-3 mb-3">
+                    <div class="asset-metric-tile asset-bg-cyan p-3">
+                        <div class="asset-metric-icon mb-3"><i class="fas fa-clipboard-check"></i></div>
+                        <div class="asset-metric-value font-weight-bold">@Model.HistoricalCountsInfo.L6Verifications</div>
+                        <div class="font-weight-bold mt-2">L6 · Verificación</div>
+                    </div>
+                </div>
+                <!-- L-7 Solicitudes -->
+                <div class="col-6 col-md-3 mb-3">
+                    <div class="asset-metric-tile asset-bg-amber p-3">
+                        <div class="asset-metric-icon mb-3"><i class="fas fa-tools"></i></div>
+                        <div class="asset-metric-value font-weight-bold">@Model.HistoricalCountsInfo.L7Requests</div>
+                        <div class="font-weight-bold mt-2">L7 · Servicio técnico</div>
+                    </div>
+                </div>
+            </div>
+            <p class="text-muted small mb-4">
+                <i class="fas fa-archive mr-1"></i>
+                Gestión histórica: contadores de los datos importados desde el Excel del cliente (solo lectura).
+            </p>
+        }
+        else
+        {
+        <!-- FILA 1: KPIs globales -->
+        <div class="row mb-3">
+            <!-- Activos Totales -->
+            <div class="col-6 col-md mb-3">
+                <a href="?id=@Model.Management.Id&ActiveTab=l48&StatusFilter=Todos" class="asset-metric-tile asset-bg-blue p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-boxes"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.TotalPlans</div>
+                    <div class="font-weight-bold mt-2">Activos Totales</div>
+                </a>
+            </div>
+            @if (!isCorrective)
+            {
+                <!-- Activos Sanos -->
+                <div class="col-6 col-md mb-3">
+                    <a href="?id=@Model.Management.Id&ActiveTab=sanos" class="asset-metric-tile asset-bg-green p-3">
+                        <div class="asset-metric-icon mb-3"><i class="fas fa-heartbeat"></i></div>
+                        <div class="asset-metric-value font-weight-bold">@Model.CountBuenos</div>
+                        <div class="font-weight-bold mt-2">Activos Sanos</div>
+                    </a>
+                </div>
+            }
+            <!-- Vencidos -->
+            <div class="col-6 col-md mb-3">
+                <a href="?id=@Model.Management.Id&ActiveTab=l48&StatusFilter=Delay" class="asset-metric-tile asset-bg-red p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-exclamation-triangle"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.TotalVencidos</div>
+                    <div class="font-weight-bold mt-2">Vencidos</div>
+                </a>
+            </div>
+            <!-- Completados -->
+            <div class="col-6 col-md mb-3">
+                <a href="/Index?ShowWizard=true&Step=7&ManagementId=@Model.Management.Id" class="asset-metric-tile asset-bg-cyan p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-check-circle"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.CompletedPlans</div>
+                    <div class="font-weight-bold mt-2">Completados</div>
+                </a>
+            </div>
+            <!-- Avance -->
+            <div class="col-6 col-md mb-3">
+                <div class="asset-metric-tile asset-bg-amber p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-percentage"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.GlobalProgress%</div>
+                    <div class="font-weight-bold mt-2">% Avance</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- FILA 2 DE KPIS -->
+        <div class="row mb-4">
+            @if (!isCorrective)
+            {
+                <!-- L6 -->
+                <div class="col-6 col-md-2 mb-3">
+                    <a href="/Index?ShowWizard=true&Step=1&ManagementId=@Model.Management.Id" class="asset-metric-tile asset-bg-cyan p-3">
+                        <div class="asset-metric-icon mb-3"><i class="fas fa-clipboard-check"></i></div>
+                        <div class="asset-metric-value font-weight-bold">@Model.CountL6</div>
+                        <div class="font-weight-bold mt-2">L6 · Verificación</div>
+                    </a>
+                </div>
+            }
+            <!-- L7 -->
+            <div class="col-6 col-md-2 mb-3">
+                <a href="/Index?ShowWizard=true&Step=2&ManagementId=@Model.Management.Id" class="asset-metric-tile asset-bg-amber p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-tools"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.CountL7</div>
+                    <div class="font-weight-bold mt-2">L7 · Servicio técnico</div>
+                </a>
+            </div>
+            <!-- L8 -->
+            <div class="col-6 col-md-2 mb-3">
+                <a href="/Index?ShowWizard=true&Step=3&ManagementId=@Model.Management.Id" class="asset-metric-tile asset-bg-red p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-wrench"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.CountL8</div>
+                    <div class="font-weight-bold mt-2">L8 · Kardex</div>
+                </a>
+            </div>
+            <!-- L3 / Salida -->
+            <div class="col-6 col-md-3 mb-3">
+                <a href="/Index?ShowWizard=true&Step=4&ManagementId=@Model.Management.Id" class="asset-metric-tile asset-bg-purple p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-truck-loading"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.CountSalida</div>
+                    <div class="font-weight-bold mt-2">L3 · Salidas</div>
+                </a>
+            </div>
+            <!-- Desembolso -->
+            <div class="col-12 col-md-3 mb-3">
+                <a href="/Index?ShowWizard=true&Step=6&ManagementId=@Model.Management.Id" class="asset-metric-tile asset-bg-slate p-3">
+                    <div class="asset-metric-icon mb-3"><i class="fas fa-dollar-sign"></i></div>
+                    <div class="asset-metric-value font-weight-bold">@Model.CountDesembolso</div>
+                    <div class="font-weight-bold mt-2">Adquisición</div>
+                </a>
+            </div>
+        </div>
+        }
+
+        @if (hasWizardPlans)
+        {
+        <!-- GRÁFICOS -->
+        <div class="row mb-4">
+            <!-- Avance Global (Donut) -->
+            <div class="col-lg-4 col-md-12 mb-4">
+                <div class="card shadow-sm border-0 rounded h-100 p-4">
+                    <h6 class="text-xs-premium text-muted mb-3 text-uppercase border-bottom pb-2">Avance Global</h6>
+                    <div class="chart-container-detail d-flex align-items-center justify-content-center" style="position:relative;">
+                        <canvas id="globalProgressChart"></canvas>
+                        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
+                            <span style="font-size:2rem;font-weight:800;color:#1E293B;">@Model.GlobalProgress%</span>
+                            <span class="text-muted" style="font-size:0.65rem;letter-spacing:0.05em;">COMPLETADO</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <!-- Por Tipo de Equipo -->
+            <div class="col-lg-4 col-md-12 mb-4">
+                <div class="card shadow-sm border-0 rounded h-100 p-4">
+                    <h6 class="text-xs-premium text-muted mb-3 text-uppercase border-bottom pb-2">Por Categoría</h6>
+                    <div class="chart-container-detail">
+                        @if (Model.TopEquipmentTypes.Any())
+                        {
+                            <canvas id="typeProgressChart"></canvas>
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-center h-100 text-muted small font-italic">Sin datos</div>
+                        }
+                    </div>
+                </div>
+            </div>
+            <!-- Por Laboratorio -->
+            <div class="col-lg-4 col-md-12 mb-4">
+                <div class="card shadow-sm border-0 rounded h-100 p-4">
+                    <h6 class="text-xs-premium text-muted mb-3 text-uppercase border-bottom pb-2">Por Laboratorio</h6>
+                    <div class="chart-container-detail">
+                        @if (Model.TopLaboratories.Any())
+                        {
+                            <canvas id="labProgressChart"></canvas>
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center justify-content-center h-100 text-muted small font-italic">Sin datos</div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lista de Vencidos -->
+        @if (Model.OverduePlans.Any())
+        {
+            <div class="card shadow-sm border-0 p-4 mb-4">
+                <h6 class="text-xs-premium text-muted mb-3 text-uppercase border-bottom pb-2">
+                    <i class="fas fa-exclamation-circle text-danger mr-2"></i>Equipos con Retraso
+                </h6>
+                <div class="row">
+                    @foreach (var plan in Model.OverduePlans)
+                    {
+                        <div class="col-md-4 mb-3">
+                            <div class="d-flex justify-content-between align-items-start p-3 bg-light rounded">
+                                <div>
+                                    <div class="font-weight-bold small text-dark">@plan.EquipmentUnit?.Equipment?.Name</div>
+                                    <div class="text-muted" style="font-size:0.72rem;">@plan.EquipmentUnit?.Laboratory?.Name</div>
+                                </div>
+                                <span class="badge badge-soft-danger px-2 py-1 rounded-pill small">RETRASO</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        }
+    }
+
+    <!-- ===== TAB: ACTIVOS SANOS ===== -->
+    @if (Model.ActiveTab == "sanos")
+    {
+        <!-- Filtro de Laboratorio para Activos Sanos -->
+        <div class="mb-4 p-3 bg-light rounded border-left border-info">
+            <form method="get" class="w-100" data-live-filter-form>
+                <input type="hidden" name="id" value="@Model.Management.Id" />
+                <input type="hidden" name="ActiveTab" value="sanos" />
+
+                <select name="LabFilterId" asp-items="Model.LabFList"
+                        class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                        aria-label="Laboratorio"
+                        data-live-filter-control>
+                    <option value="">Laboratorio</option>
+                </select>
+
+                @if (hasHealthyAssetFilters)
+                {
+                    <a href="?id=@Model.Management.Id&ActiveTab=sanos" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                        <i class="fas fa-times mr-1"></i> Limpiar filtros
+                    </a>
+                }
+
+                <span class="small text-muted float-md-right mb-2" aria-live="polite">
+                    <strong class="text-dark">@Model.ManagementPlans.Count</strong> activo(s)
+                </span>
+            </form>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="text-muted small">Laboratorio</th>
+                            <th class="text-muted small">Equipo / Inv.</th>
+                            <th class="text-muted small">Fecha Verificación</th>
+                            <th class="text-muted small">Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.ManagementPlans.Any())
+                        {
+                            <tr>
+                                <td colspan="4" class="text-center text-muted p-4">No hay activos sanos para mostrar con los filtros actuales.</td>
+                            </tr>
+                        }
+                        @foreach (var plan in Model.ManagementPlans)
+                        {
+                            <tr>
+                                <td class="font-weight-bold align-middle small">
+                                    @plan.EquipmentUnit?.Laboratory?.Name
+                                </td>
+                                <td class="align-middle">
+                                    <div class="font-weight-bold text-primary" style="font-size:0.82rem;">
+                                        @plan.EquipmentUnit?.Equipment?.Name
+                                    </div>
+                                    <div class="text-muted" style="font-size:0.72rem;">
+                                        INV-@plan.EquipmentUnit?.InventoryNumber
+                                    </div>
+                                </td>
+                                <td class="small align-middle text-muted">
+                                    @(plan.Verification?.CreatedDate.ToBolivia().ToString("dd/MM/yyyy") ?? "—")
+                                </td>
+                                <td class="align-middle">
+                                    <span class="badge badge-soft-success px-2 py-1 rounded-pill small">Bueno / Operativo</span>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+    <!-- ===== TAB: L-48 / CRONOGRAMA ===== -->
+    @if (Model.ActiveTab == "l48" || Model.ActiveTab == "")
+    {
+        @if (!hasWizardPlans && Model.HistoricalPlans.Any())
+        {
+            <!-- L-48 HISTÓRICO: nota de origen + enlace al listado completo -->
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+                <span class="badge badge-light border text-muted px-3 py-2 font-weight-bold">
+                    <i class="fas fa-archive mr-1"></i> Cronograma histórico importado desde el Excel del cliente (solo lectura)
+                </span>
+                <span class="small text-muted" aria-live="polite">
+                    <strong class="text-dark">@Model.HistoricalPlans.Count</strong> plan(es) importado(s)
+                    <a asp-page="/Maintenances/Plan" asp-route-ManagementId="@Model.Management.Id"
+                       class="btn btn-sm btn-outline-info btn-rounded font-weight-bold shadow-sm ml-3">
+                        <i class="fas fa-external-link-alt mr-1"></i> Ver en el listado completo del cronograma
+                    </a>
+                </span>
+            </div>
+
+            <!-- Tabla L-48 histórica de solo lectura (sin wizard ni acciones) -->
+            <div class="card shadow-sm border-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0" id="tableL48Historico">
+                        <thead class="bg-light">
+                            <tr>
+                                <th class="text-muted small" style="width:36px;">No</th>
+                                <th class="text-muted small">Código</th>
+                                <th class="text-muted small">Equipo / N.º inventario</th>
+                                <th class="text-muted small">Laboratorio</th>
+                                <th class="text-muted small">Tipo de mantenimiento</th>
+                                <th class="text-muted small">Servicio</th>
+                                <th class="text-muted small text-center">Fecha planificada</th>
+                                <th class="text-muted small">Responsable</th>
+                                <th class="text-muted small text-center">Estado</th>
+                                <th class="text-muted small text-center">Calidad</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{ int histRowNum = 1; }
+                            @foreach (var plan in Model.HistoricalPlans)
+                            {
+                                <tr>
+                                    <td class="text-muted small align-middle text-center">@histRowNum</td>
+                                    <td class="align-middle">
+                                        <span class="font-weight-bold text-dark">@(plan.PlanCode ?? "—")</span>
+                                    </td>
+                                    <td class="align-middle">
+                                        @if (plan.EquipmentUnit != null)
+                                        {
+                                            <div class="font-weight-bold" style="font-size:0.82rem;">@(plan.EquipmentUnit.Equipment?.Name ?? "S/E")</div>
+                                            <div class="text-muted" style="font-size:0.72rem;">Inv: @plan.EquipmentUnit.InventoryNumber</div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="align-middle">
+                                        <span class="small">@(plan.Laboratory?.Code ?? "—")</span>
+                                    </td>
+                                    <td class="align-middle">
+                                        <span class="small font-weight-bold">@(plan.MaintenanceType.HasValue ? EnumHelper.GetDisplayName(plan.MaintenanceType.Value) : "—")</span>
+                                    </td>
+                                    <td class="align-middle">
+                                        @if (plan.ServiceType.HasValue)
+                                        {
+                                            <span class="small">@EnumHelper.GetDisplayName(plan.ServiceType.Value)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted font-italic" title="El archivo del cliente indica 'Por confirmar'">Por confirmar</span>
+                                        }
+                                    </td>
+                                    <td class="align-middle text-center">
+                                        <span class="small font-weight-bold">@(plan.PlannedDate?.ToString("dd/MM/yyyy") ?? "—")</span>
+                                    </td>
+                                    <td class="align-middle">
+                                        <span class="small">@(plan.ResponsiblePerson?.FullName ?? "—")</span>
+                                    </td>
+                                    <td class="align-middle text-center">
+                                        @if (plan.Status.HasValue)
+                                        {
+                                            var histStatusClass = plan.Status.Value switch
+                                            {
+                                                MaintenanceStatus.Pending => "badge-warning",
+                                                MaintenanceStatus.InProgress => "badge-warning",
+                                                MaintenanceStatus.Scheduled => "badge-info",
+                                                MaintenanceStatus.Completed => "badge-success",
+                                                MaintenanceStatus.Cancelled => "badge-danger",
+                                                _ => "badge-secondary"
+                                            };
+                                            <span class="badge @histStatusClass px-3 py-1 font-weight-bold">@EnumHelper.GetDisplayName(plan.Status.Value)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="small text-muted font-italic" title="El archivo del cliente indica 'Por confirmar'">Por confirmar</span>
+                                        }
+                                    </td>
+                                    <td class="align-middle text-center">
+                                        @if (!string.IsNullOrWhiteSpace(plan.QualityStatus))
+                                        {
+                                            var histQualityClass = string.Equals(plan.QualityStatus, "Válida", StringComparison.OrdinalIgnoreCase)
+                                                ? "badge-success"
+                                                : "badge-warning";
+                                            <span class="badge @histQualityClass px-2 font-weight-bold" title="Calidad del dato en el Excel de origen">@plan.QualityStatus</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                </tr>
+                                histRowNum++;
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        else if (!hasWizardPlans)
+        {
+            <!-- GESTIÓN HISTÓRICA SIN L-48: mensaje sereno, sin tabla vacía -->
+            <div class="alert alert-info border-0 rounded shadow-sm d-flex align-items-center" role="alert">
+                <i class="fas fa-info-circle text-info mr-3" style="font-size:1.4rem;"></i>
+                <div>
+                    <span class="font-weight-bold">Esta gestión no tiene cronograma cargado en el Excel del cliente.</span>
+                    @if (Model.HistoricalCountsInfo.L8Maintenances > 0 || Model.HistoricalCountsInfo.L6Verifications > 0 || Model.HistoricalCountsInfo.L7Requests > 0)
+                    {
+                        <div class="small text-muted mt-1">
+                            Registró actividad importada:
+                            @if (Model.HistoricalCountsInfo.L8Maintenances > 0)
+                            {
+                                <span class="badge badge-secondary px-2 mr-1">Mantenimientos: @Model.HistoricalCountsInfo.L8Maintenances</span>
+                            }
+                            @if (Model.HistoricalCountsInfo.L6Verifications > 0)
+                            {
+                                <span class="badge badge-secondary px-2 mr-1">Verificaciones: @Model.HistoricalCountsInfo.L6Verifications</span>
+                            }
+                            @if (Model.HistoricalCountsInfo.L7Requests > 0)
+                            {
+                                <span class="badge badge-secondary px-2 mr-1">Solicitudes: @Model.HistoricalCountsInfo.L7Requests</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+        <!-- Filtros -->
+        <div class="mb-4 p-3 bg-light rounded border-left border-info">
+            <form method="get" class="d-flex flex-wrap w-100 align-items-center" data-live-filter-form>
+                <input type="hidden" name="id" value="@Model.Management.Id" />
+                <input type="hidden" name="ActiveTab" value="l48" />
+
+                <select name="LabFilterId" asp-items="Model.LabFList"
+                        class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                        aria-label="Laboratorio"
+                        data-live-filter-control>
+                    <option value="">Laboratorio</option>
+                </select>
+
+                <select name="TechFilterId" asp-items="Model.TechFList"
+                        class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                        aria-label="Técnico"
+                        data-live-filter-control>
+                    <option value="">Técnico</option>
+                </select>
+
+                <select asp-for="CategoryFilter"
+                        class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                        aria-label="Categoría"
+                        data-live-filter-control>
+                    <option value="">Categoría</option>
+                    <option value="Electronico">Electrónico / Eléctrico</option>
+                    <option value="Manual">Manual / Mecánico</option>
+                    <option value="Mobiliario">Mobiliario</option>
+                    <option value="Medicion">Instrumental de Medición</option>
+                    <option value="Vidrio">Material de Vidrio</option>
+                    <option value="Informatico">Informático</option>
+                    <option value="Utensilio">Utensilio</option>
+                </select>
+
+                <select asp-for="StatusFilter"
+                        class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2"
+                        aria-label="Estado"
+                        data-live-filter-control>
+                    <option value="">Estado</option>
+                    <option value="Planeado">Planeado</option>
+                    <option value="InProgress">En progreso</option>
+                    <option value="Completed">Ejecutado</option>
+                    <option value="Externo">Externo</option>
+                    <option value="Delay" class="text-danger">● Vencidos</option>
+                </select>
+
+                @if (hasScheduleFilters)
+                {
+                    <a href="?id=@Model.Management.Id&ActiveTab=l48" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                        <i class="fas fa-times mr-1"></i> Limpiar filtros
+                    </a>
+                }
+
+                <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                    <strong class="text-dark">@Model.ManagementPlans.Count</strong> activo(s)
+                </span>
+            </form>
+        </div>
+
+        <!-- Tabla L-48 con filas dobles (Planeado / Real) -->
+        <div class="card shadow-sm border-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" id="tableL48">
+                    <thead class="bg-light">
+                        <tr>
+                            <th class="text-muted small" style="width:36px;">No</th>
+                            <th class="text-muted small">Laboratorio</th>
+                            <th class="text-muted small">Equipo / Inv.</th>
+                            <th class="text-muted small">Falla Reportada</th>
+                            <th class="text-muted small">Servicio</th>
+                            @if (isCorrective)
+                            {
+                                @* El correctivo no tiene ventana de 8 semanas: las fallas llevan su fecha real (D-8). *@
+                                <th class="text-muted small text-center">Fecha real</th>
+                            }
+                            else
+                            {
+                                <th class="text-muted small text-center" colspan="4">@l48Col1Name</th>
+                                <th class="text-muted small text-center" colspan="4">@l48Col2Name</th>
+                            }
+                            <th class="text-muted small text-center">%</th>
+                            <th class="text-muted small">Técnico</th>
+                            <th class="text-muted small text-center" style="width: 120px;">Acciones</th>
+                        </tr>
+                        @if (!isCorrective)
+                        {
+                        <tr class="bg-light">
+                            <th colspan="5"></th>
+                            @for (int s2 = 1; s2 <= 8; s2++) {
+                                <th class="text-center small text-muted" style="min-width:42px;">S@(s2)</th>
+                            }
+                            <th colspan="3"></th>
+                        </tr>
+                        }
+                    </thead>
+                    <tbody>
+                        @{ int rowNum = 1; }
+                        @foreach (var plan in Model.ManagementPlans)
+                        {
+                            var failText = plan.TechnicalRequest?.Description ?? "Sin falla reportada";
+
+                            var svcLabel = plan.Maintenance?.Technician != null
+                                ? (plan.Maintenance.Technician.Category == PersonCategory.Tecnico ? "I" : "E")
+                                : (plan.Maintenance?.ServiceType switch
+                                {
+                                    ServiceType.External => "E",
+                                    ServiceType.Internal => "I",
+                                    // Servicio aún por confirmar en datos históricos importados.
+                                    ServiceType.PorConfirmar => "?",
+                                    _ => "I"
+                                });
+                            
+                            var svcClass = svcLabel == "I" ? "badge-soft-success" : "badge-soft-danger";
+
+                            int? plannedWeek = plan.PlannedWeek;
+                            int? executedWeek = plan.ExecutedWeek;
+
+                            <!-- FILA 1: Planeado -->
+                            <tr class="border-bottom-0">
+                                <td rowspan="2" class="text-muted small align-middle text-center">@rowNum</td>
+                                <td rowspan="2" class="font-weight-bold align-middle small">
+                                    @plan.EquipmentUnit?.Laboratory?.Name
+                                </td>
+                                @{
+                                    // El asistente correctivo usa la misma numeración que el preventivo (L-7 = paso 2).
+                                    var wizardStep = isCorrective
+                                        ? plan.CurrentPhase switch {
+                                            WizardPhase.TechnicalRequest => 2,
+                                            WizardPhase.Maintenance => 3,
+                                            WizardPhase.Exit => 4,
+                                            WizardPhase.Kardex => 5,
+                                            WizardPhase.Disbursement => 6,
+                                            _ => 2
+                                        }
+                                        : plan.CurrentPhase switch {
+                                            WizardPhase.Verification => 1,
+                                            WizardPhase.TechnicalRequest => 2,
+                                            WizardPhase.Maintenance => 3,
+                                            WizardPhase.Exit => 4,
+                                            WizardPhase.Kardex => 5,
+                                            WizardPhase.Disbursement => 6,
+                                            _ => 1
+                                        };
+                                    var wizardUrl = $"/Index?ShowWizard=true&Step={wizardStep}&ManagementId={Model.Management.Id}&SelectedLabId={plan.EquipmentUnit?.LaboratoryId}&FocusPlanId={plan.Id}";
+                                }
+                                <td rowspan="2" class="align-middle">
+                                    <div class="font-weight-bold" style="font-size:0.82rem;">
+                                        <a href="@wizardUrl" class="text-primary" title="Abrir el asistente en el paso actual">
+                                            @plan.EquipmentUnit?.Equipment?.Name
+                                        </a>
+                                    </div>
+                                    <div class="text-muted" style="font-size:0.72rem;">
+                                        INV-@plan.EquipmentUnit?.InventoryNumber
+                                    </div>
+                                </td>
+                                <td rowspan="2" class="small align-middle">@failText</td>
+                                <td rowspan="2" class="align-middle text-center">
+                                    <span class="badge @svcClass px-2 py-1 rounded-pill small">@svcLabel</span>
+                                </td>
+                                @if (isCorrective)
+                                {
+                                    var realDate = plan.Maintenance?.ScheduledDate ?? plan.Maintenance?.EndDate ?? plan.PlannedDate;
+                                    <td rowspan="2" class="align-middle text-center small">@(realDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                                }
+                                else
+                                {
+                                for (int s3 = 1; s3 <= 8; s3++)
+                                {
+                                    <td class="text-center p-1" style="@(isCorrective ? "cursor:default;" : "cursor:pointer;")" onclick="@(isCorrective ? "" : $"toggleWeek({plan.Id}, {s3}, 'planned')")">
+                                        @if (plannedWeek == s3)
+                                        {
+                                            <span id="badge-planned-@(plan.Id)" class="badge bg-primary text-white px-2 py-1 rounded"
+                                                  style="font-size:0.6rem;">Prev.</span>
+                                        }
+                                        else
+                                        {
+                                            <span id="placeholder-planned-@(plan.Id)-@s3" style="display:inline-block; width:100%; height:100%;"></span>
+                                        }
+                                    </td>
+                                }
+                                }
+                                <td rowspan="2" class="align-middle text-center">
+                                    <span class="badge badge-light border font-weight-bold text-dark" style="font-size:0.82rem;">
+                                        @(plan.Maintenance?.CompletionPercentage ?? 0)%
+                                    </span>
+                                </td>
+                                <td rowspan="2" class="small align-middle text-muted">
+                                    @(plan.Maintenance?.Technician?.FullName ?? "—")
+                                </td>
+                                <td rowspan="2" class="align-middle text-center">
+                                    <a href="@wizardUrl" class="btn btn-sm btn-outline-primary btn-rounded font-weight-bold shadow-sm" title="Atender en el asistente">
+                                        <i class="fas fa-external-link-alt mr-1"></i> Atender
+                                    </a>
+                                </td>
+                            </tr>
+                            <!-- FILA 2: Real -->
+                            <tr>
+                                @if (!isCorrective)
+                                {
+                                for (int s4 = 1; s4 <= 8; s4++)
+                                {
+                                    <td class="text-center p-1" style="border-top:1px dashed #e2e8f0; @(isCorrective ? "cursor:default;" : "cursor:pointer;")" onclick="@(isCorrective ? "" : $"toggleWeek({plan.Id}, {s4}, 'executed')")">
+                                        @if (executedWeek == s4)
+                                        {
+                                            <span id="badge-executed-@(plan.Id)" class="badge bg-success text-white px-2 py-1 rounded"
+                                                  style="font-size:0.6rem;">Ejec.</span>
+                                        }
+                                        else
+                                        {
+                                            <span id="placeholder-executed-@(plan.Id)-@s4" style="display:inline-block; width:100%; height:100%;"></span>
+                                        }
+                                    </td>
+                                }
+                                }
+                            </tr>
+                            rowNum++;
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        }
+    }
+
+    <!-- ===== TAB: CALENDARIO ===== -->
+    @if (Model.ActiveTab == "calendario")
+    {
+        <!-- Controles de vista y zoom -->
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <span class="badge px-3 py-2 mr-2" style="background:#dbeafe;color:#1d4ed8;"><i class="fa fa-circle mr-1"></i>Preventivo</span>
+                <span class="badge badge-soft-success px-3 py-2 mr-2"><i class="fa fa-circle mr-1"></i>Ejecutado</span>
+                <span class="badge px-3 py-2" style="background:#ede9fe;color:#6d28d9;"><i class="fa fa-circle mr-1"></i>Correctivo</span>
+            </div>
+            <div class="d-flex">
+                <div class="btn-group btn-group-sm mr-2" role="group" aria-label="Vista">
+                    <button type="button" class="btn btn-outline-primary active" id="calViewMonth">Mes</button>
+                    <button type="button" class="btn btn-outline-primary" id="calViewWeek">Semana</button>
+                </div>
+                <div class="btn-group btn-group-sm" role="group" aria-label="Zoom">
+                    <button type="button" class="btn btn-outline-secondary" id="calZoomOut" title="Reducir"><i class="fas fa-search-minus"></i></button>
+                    <button type="button" class="btn btn-outline-secondary" id="calZoomReset" title="Normal">90%</button>
+                    <button type="button" class="btn btn-outline-secondary" id="calZoomIn" title="Ampliar"><i class="fas fa-search-plus"></i></button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0 p-3" style="overflow:auto;">
+            <div id="calendarZoomWrapper" style="transform-origin:top left; transition:transform 0.3s ease;">
+                <div id="calendar"></div>
+            </div>
+        </div>
+
+        <!-- PANEL LATERAL: Detalle del día seleccionado -->
+        <div class="modal fade" id="dayDetailModal" tabindex="-1" role="dialog" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-scrollable modal-lg" role="document">
+                <div class="modal-content border-0 shadow-lg" style="border-radius:1rem;">
+                    <div class="modal-header border-0 pb-0" style="background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border-radius:1rem 1rem 0 0;">
+                        <div>
+                            <h5 class="modal-title font-weight-bold" id="dayDetailTitle">Mantenimientos del día</h5>
+                            <small id="dayDetailSubtitle" class="opacity-75"></small>
+                        </div>
+                        <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+                    </div>
+                    <div class="modal-body p-0" id="dayDetailBody">
+                        <!-- Rellenado por JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- ===== TAB: EDITAR ===== -->
+    @if (Model.ActiveTab == "editar")
+    {
+        <div class="card shadow-sm border-0 p-4" style="max-width:640px;">
+            <h5 class="wizard-title mb-3">Editar Gestión</h5>
+            <p class="text-muted small mb-4">Modifica los campos de la gestión activa con cuidado. Los cambios quedan registrados en la auditoría del sistema.</p>
+            <a asp-page="./Edit" asp-route-id="@Model.Management.Id"
+               class="btn btn-outline-primary rounded-pill px-4 font-weight-bold">
+                <i class="fas fa-edit mr-2"></i>Ir al formulario de edición
+            </a>
+        </div>
+    }
+
+</div>
+
+@section Scripts {
+
+    @* SweetAlert2 ya la carga el layout (_Layout.cshtml). *@
+    <script>
+        async function toggleWeek(planId, weekNumber, type) {
+            const formData = new FormData();
+            formData.append('planId', planId);
+            formData.append('weekNumber', weekNumber);
+            formData.append('type', type);
+
+            const token = document.querySelector('input[name="__RequestVerificationToken"]');
+            if (token) {
+                formData.append('__RequestVerificationToken', token.value);
+            }
+
+            try {
+                const response = await fetch('?handler=ToggleWeek', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (response.ok) {
+                    const result = await response.json();
+                    if (!result.success) {
+                        Swal.fire({ icon: 'warning', title: 'Regla de negocio', text: result.error, confirmButtonColor: '#f59e0b' });
+                        return;
+                    }
+
+                    // Update UI immediately without reload
+                    // Clear all in this row
+                    for (let i = 1; i <= 8; i++) {
+                        const cell = document.getElementById(`badge-${type}-${planId}`);
+                        if (cell) cell.remove();
+                        const placeholder = document.getElementById(`placeholder-${type}-${planId}-${i}`);
+                        if (!placeholder && i !== weekNumber) {
+                            // Needs placeholder back
+                            const td = document.querySelector(`td[onclick="toggleWeek(${planId}, ${i}, '${type}')"]`);
+                            if(td) td.innerHTML = `<span id="placeholder-${type}-${planId}-${i}" style="display:inline-block; width:100%; height:100%;"></span>`;
+                        }
+                    }
+
+                    // Toggle logic
+                    const td = document.querySelector(`td[onclick="toggleWeek(${planId}, ${weekNumber}, '${type}')"]`);
+                    const isCurrentlyActive = td.innerHTML.includes(`badge-${type}-${planId}`);
+                    
+                    if (isCurrentlyActive) {
+                        td.innerHTML = `<span id="placeholder-${type}-${planId}-${weekNumber}" style="display:inline-block; width:100%; height:100%;"></span>`;
+                    } else {
+                        const badgeClass = type === 'planned' ? 'bg-primary' : 'bg-success';
+                        const badgeText = type === 'planned' ? 'Prev.' : 'Ejec.';
+                        td.innerHTML = `<span id="badge-${type}-${planId}" class="badge ${badgeClass} text-white px-2 py-1 rounded" style="font-size:0.6rem;">${badgeText}</span>`;
+                    }
+                } else {
+                    Swal.fire('Error', 'No se pudo actualizar el cronograma.', 'error');
+                }
+            } catch (err) {
+                console.error(err);
+                Swal.fire('Error', 'Hubo un error de conexión.', 'error');
+            }
+        }
+    </script>
+
+    <!-- Dashboard Charts (Chart.js 3.x) -->
+    @if (Model.ActiveTab == "dashboard" || Model.ActiveTab == "")
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                // Global Donut
+                const ctxGlobal = document.getElementById('globalProgressChart');
+                if (ctxGlobal) {
+                    new Chart(ctxGlobal.getContext('2d'), {
+                        type: 'doughnut',
+                        data: {
+                            datasets: [{
+                                data: [@globalProgressJs, @remainingProgressJs],
+                                backgroundColor: ['#2eca6a', '#e2e8f0'],
+                                borderWidth: 0
+                            }]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false, cutout: '72%',
+                            plugins: { legend: { display: false }, tooltip: { enabled: false } }
+                        }
+                    });
+                }
+
+                @if (Model.TopEquipmentTypes.Any())
+                {
+                    <text>
+                    const ctxType = document.getElementById('typeProgressChart');
+                    if (ctxType) {
+                        new Chart(ctxType.getContext('2d'), {
+                            type: 'bar',
+                            data: {
+                                labels: @Html.Raw(JsonSerializer.Serialize(Model.TopEquipmentTypes.Keys)),
+                                datasets: [{
+                                    data: @Html.Raw(JsonSerializer.Serialize(Model.TopEquipmentTypes.Values)),
+                                    backgroundColor: ['#3B82F6','#F59E0B','#8B5CF6','#EC4899','#10B981'],
+                                    borderRadius: 4, barThickness: 14
+                                }]
+                            },
+                            options: {
+                                indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                                plugins: { legend: { display: false } },
+                                scales: {
+                                    x: { display: false, beginAtZero: true },
+                                    y: { grid: { display: false }, border: { display: false },
+                                         ticks: { color: '#64748b', font: { size: 10 } } }
+                                }
+                            }
+                        });
+                    }
+                    </text>
+                }
+
+                @if (Model.TopLaboratories.Any())
+                {
+                    <text>
+                    const ctxLab = document.getElementById('labProgressChart');
+                    if (ctxLab) {
+                        new Chart(ctxLab.getContext('2d'), {
+                            type: 'bar',
+                            data: {
+                                labels: @Html.Raw(JsonSerializer.Serialize(Model.TopLaboratories.Keys)),
+                                datasets: [{
+                                    data: @Html.Raw(JsonSerializer.Serialize(Model.TopLaboratories.Values)),
+                                    backgroundColor: ['#2eca6a','#f43f5e','#3b82f6','#f59e0b','#8b5cf6'],
+                                    borderRadius: 4, barThickness: 14
+                                }]
+                            },
+                            options: {
+                                indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                                plugins: { legend: { display: false } },
+                                scales: {
+                                    x: { display: false, beginAtZero: true },
+                                    y: { grid: { display: false }, border: { display: false },
+                                         ticks: { color: '#64748b', font: { size: 10 } } }
+                                }
+                            }
+                        });
+                    }
+                    </text>
+                }
+            });
+        </script>
+    }
+
+    <!-- FullCalendar v3 (solo cuando el tab es "calendario") -->
+    @if (Model.ActiveTab == "calendario")
+    {
+        <link href="~/assets/libs/fullcalendar/dist/fullcalendar.min.css" rel="stylesheet" />
+        <style>
+            /* Estilos custom para eventos del calendario */
+            .fc-event.ev-completed  { background:#2eca6a !important; border-color:#25a85c !important; color:#fff !important; }
+            .fc-event.ev-preventive { background:#2563eb !important; border-color:#1d4ed8 !important; color:#fff !important; }
+            .fc-event.ev-corrective { background:#7c3aed !important; border-color:#6d28d9 !important; color:#fff !important; }
+            /* Sombreado de 8 semanas */
+            .fc-bgevent { opacity: 0.15 !important; }
+            /* Hover en día para indicar que es clickeable */
+            .fc-day:hover { background: rgba(99,102,241,0.04); cursor: pointer; }
+            /* Evento más compacto */
+            .fc { font-size: 0.84rem; }
+            .fc-event { font-size: 0.68rem; padding: 1px 4px; border-radius: 4px; margin-bottom: 1px; }
+            .fc-row .fc-content-skeleton td, .fc-row .fc-helper-skeleton td { padding-bottom: 0; }
+            /* More link */
+            .fc-more { font-size: 0.7rem; font-weight: 700; color: #6366f1; }
+            /* Day detail item */
+            .day-detail-item { display:flex; align-items:center; padding:12px 20px; border-bottom:1px solid #f1f5f9; transition:background 0.15s; }
+            .day-detail-item:hover { background:#f8fafc; }
+            .day-detail-item:last-child { border-bottom:none; }
+            .day-detail-status { width:8px; height:8px; border-radius:50%; margin-right:12px; flex-shrink:0; }
+            .day-detail-status.st-completed { background:#2eca6a; }
+            .day-detail-status.st-progress  { background:#f59e0b; }
+            .day-detail-status.st-planned   { background:#6366f1; }
+            .day-detail-actions .btn { font-size:0.72rem; padding:3px 10px; }
+            .day-detail-empty { padding:40px 20px; text-align:center; color:#94a3b8; }
+        </style>
+        <script src="~/assets/libs/moment/min/moment.min.js"></script>
+        <script src="~/assets/libs/fullcalendar/dist/fullcalendar.min.js"></script>
+        <script>
+            // Configurar moment.js en español
+            moment.locale('es', {
+                months: 'Enero_Febrero_Marzo_Abril_Mayo_Junio_Julio_Agosto_Septiembre_Octubre_Noviembre_Diciembre'.split('_'),
+                monthsShort: 'Ene_Feb_Mar_Abr_May_Jun_Jul_Ago_Sep_Oct_Nov_Dic'.split('_'),
+                weekdays: 'Domingo_Lunes_Martes_Miércoles_Jueves_Viernes_Sábado'.split('_'),
+                weekdaysShort: 'Dom_Lun_Mar_Mié_Jue_Vie_Sáb'.split('_'),
+                weekdaysMin: 'Do_Lu_Ma_Mi_Ju_Vi_Sá'.split('_')
+            });
+
+            $(document).ready(function () {
+                var allEvents = @Html.Raw(JsonSerializer.Serialize(Model.CalendarEvents));
+                var shadingStart = '@Model.ShadingStart';
+                var shadingEnd   = '@Model.ShadingEnd';
+                var mgmtId       = @Model.Management.Id;
+
+                // Preparar eventos para FullCalendar
+                var calEvents = allEvents.map(function (e) {
+                    return {
+                        title:     e.Title,
+                        start:     e.Start,
+                        end:       e.End,
+                        className: e.ClassName,
+                        // Datos extra para el panel
+                        _raw: e
+                    };
+                });
+
+                // Bloque de sombreado de 8 semanas
+                if (shadingStart && shadingEnd) {
+                    calEvents.push({
+                        start:     shadingStart,
+                        end:       shadingEnd,
+                        rendering: 'background',
+                        color:     '#6366f1',
+                        _isBg:     true
+                    });
+                }
+
+                // FullCalendar init
+                $('#calendar').fullCalendar({
+                    header: {
+                        left:   'prev,next today',
+                        center: 'title',
+                        right:  ''
+                    },
+                    locale:           'es',
+                    editable:         false,
+                    droppable:        false,
+                    displayEventTime: false,
+                    eventLimit:       3, // +X more cuando hay muchos
+                    events:           calEvents,
+                    dayClick: function (date, jsEvent, view) {
+                        openDayPanel(date.format('YYYY-MM-DD'), allEvents);
+                    },
+                    eventClick: function (event, jsEvent, view) {
+                        if (event._isBg) return false;
+                        // Click en evento individual → abrir panel del día
+                        openDayPanel(event.start.format('YYYY-MM-DD'), allEvents);
+                        return false;
+                    },
+                    eventRender: function (event, element) {
+                        if (event._isBg) return;
+                        element.attr('title', event._raw ? event._raw.Title + ' — ' + event._raw.LabName : event.title);
+                    }
+                });
+
+                // ============ ZOOM ============
+                var zoomLevel = 0.9;
+                var $wrapper = $('#calendarZoomWrapper');
+                var $label   = $('#calZoomReset');
+
+                function applyZoom() {
+                    $wrapper.css('transform', 'scale(' + zoomLevel + ')');
+                    $label.text(Math.round(zoomLevel * 100) + '%');
+                }
+                $('#calZoomIn').click(function () {
+                    if (zoomLevel < 1.5) { zoomLevel += 0.1; applyZoom(); }
+                });
+                $('#calZoomOut').click(function () {
+                    if (zoomLevel > 0.5) { zoomLevel -= 0.1; applyZoom(); }
+                });
+                $label.click(function () {
+                    zoomLevel = 0.9; applyZoom();
+                });
+                applyZoom();
+
+                $('#calViewMonth').click(function () {
+                    $('#calendar').fullCalendar('changeView', 'month');
+                    $('#calViewMonth').addClass('active');
+                    $('#calViewWeek').removeClass('active');
+                });
+                $('#calViewWeek').click(function () {
+                    $('#calendar').fullCalendar('changeView', 'agendaWeek');
+                    $('#calViewWeek').addClass('active');
+                    $('#calViewMonth').removeClass('active');
+                });
+
+                // ============ PANEL DE DÍA ============
+                function escapeHtml(value) {
+                    return $('<div/>').text(value == null ? '' : String(value)).html();
+                }
+
+                function openDayPanel(dateStr, events) {
+                    var dayEvents = events.filter(function (e) { return e.Start === dateStr; });
+                    var dateLabel = moment(dateStr).format('dddd D [de] MMMM, YYYY');
+
+                    $('#dayDetailTitle').text('Mantenimientos programados');
+                    $('#dayDetailSubtitle').text(dateLabel + ' — ' + dayEvents.length + ' equipo(s)');
+
+                    var $body = $('#dayDetailBody');
+                    $body.empty();
+
+                    if (dayEvents.length === 0) {
+                        $body.html('<div class="day-detail-empty"><i class="fas fa-calendar-check fa-2x mb-3 d-block" style="color:#cbd5e1;"></i>No hay mantenimientos para este día</div>');
+                    } else {
+                        dayEvents.forEach(function (ev) {
+                            var statusClass = ev.ClassName === 'ev-completed' ? 'st-completed' : ev.ClassName === 'ev-corrective' ? 'st-progress' : 'st-planned';
+                            var maintenanceId = Number.parseInt(ev.MaintenanceId, 10);
+                            maintenanceId = Number.isInteger(maintenanceId) && maintenanceId > 0 ? maintenanceId : null;
+                            var detailUrl = maintenanceId ? '/Maintenances/Details/' + maintenanceId : '/Managements/Details?id=' + mgmtId + '&ActiveTab=l48';
+                            var editUrl   = maintenanceId ? '/Maintenances/Edit?id=' + maintenanceId : null;
+
+                            var html = '<div class="day-detail-item">';
+                            html += '<span class="day-detail-status ' + statusClass + '"></span>';
+                            html += '<div style="flex:1;min-width:0;">';
+                            html += '<div class="font-weight-bold text-truncate" style="font-size:0.88rem;">' + escapeHtml(ev.Title) + '</div>';
+                            html += '<div class="text-muted" style="font-size:0.75rem;">Inv: ' + escapeHtml(ev.InventoryNumber) + ' · ' + escapeHtml(ev.LabName) + ' · ' + escapeHtml(ev.TechnicianName) + '</div>';
+                            html += '</div>';
+                            html += '<div class="day-detail-actions ml-2 d-flex">';
+                            html += '<a href="' + detailUrl + '" class="btn btn-outline-primary btn-sm mr-1" title="Ver detalle"><i class="fas fa-eye"></i></a>';
+                            if (editUrl) {
+                                html += '<a href="' + editUrl + '" class="btn btn-outline-warning btn-sm mr-1" title="Editar"><i class="fas fa-edit"></i></a>';
+                                if (ev._raw && ev._raw.CurrentPhaseInt > 3) {
+                                    var planId = Number.parseInt(ev._raw.PlanId, 10);
+                                    var currentPhase = Number.parseInt(ev._raw.CurrentPhaseInt, 10);
+                                    if (Number.isInteger(planId) && planId > 0 && Number.isInteger(currentPhase)) {
+                                        html += '<button type="button" class="btn btn-outline-danger btn-sm" title="Rehacer el registro de mantenimiento" onclick="confirmRedoPhase(' + planId + ', 3, \'Registro de mantenimiento\', ' + currentPhase + ')"><i class="fas fa-undo"></i></button>';
+                                    }
+                                }
+                            }
+                            html += '</div></div>';
+                            $body.append(html);
+                        });
+                    }
+
+                    $('#dayDetailModal').modal('show');
+                }
+            });
+        </script>
+    }
+
+    <!-- Tabla L-48: ordernamiento por columna -->
+    @if (Model.ActiveTab == "l48")
+    {
+        <script>
+            document.querySelectorAll('#tableL48 thead tr:first-child th').forEach(function (th, i) {
+                th.style.cursor = 'pointer';
+                th.title = 'Haz clic para ordenar';
+                th.addEventListener('click', function () {
+                    var table  = document.getElementById('tableL48');
+                    var rows   = Array.from(table.querySelectorAll('tbody tr:nth-child(odd)'));
+                    var sorted = rows.sort(function (a, b) {
+                        var aText = (a.cells[i] ? a.cells[i].innerText : '').trim();
+                        var bText = (b.cells[i] ? b.cells[i].innerText : '').trim();
+                        return aText.localeCompare(bText, 'es');
+                    });
+                    var tbody = table.querySelector('tbody');
+                    tbody.innerHTML = '';
+                    sorted.forEach(function (row) { tbody.appendChild(row); });
+                });
+            });
+        </script>
+    }
+}

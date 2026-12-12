@@ -1,0 +1,303 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Acquisitions.IndexModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@{
+    ViewData["Title"] = "Adquisición";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    var hasActiveFilters = !string.IsNullOrWhiteSpace(Model.SearchTerm)
+        || Model.FilterLaboratoryId.HasValue
+        || Model.PriorityFilter.HasValue
+        || Model.StatusFilter.HasValue;
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm border-0 mt-3">
+            <div class="card-body">
+                @if (TempData["Error"] != null)
+                {
+                    <div class="alert alert-danger alert-dismissible fade show mx-4 mt-3" role="alert">
+                        <i class="fas fa-exclamation-triangle mr-2"></i> @TempData["Error"]
+                        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                }
+
+                <div class="d-md-flex align-items-center mb-4">
+                    <div>
+                        <h3 class="card-title text-dark font-weight-bold mt-2 ml-2">Adquisición</h3>
+                        <h6 class="card-subtitle text-muted ml-2">Gestión de compra de nuevos activos, repuestos e insumos.</h6>
+                    </div>
+                </div>
+
+                <!-- FILTROS -->
+                <div class="bg-light p-3 mb-4 rounded border-left border-info">
+                    <form method="get" data-live-filter-form>
+                        <label asp-for="SearchTerm" class="sr-only">Buscar solicitud de adquisición</label>
+                        <div class="input-group mb-3">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                            </div>
+                            <input type="search" asp-for="SearchTerm"
+                                   class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.SearchTerm) ? "border-info" : "")"
+                                   placeholder="Buscar por ítem, código o solicitante"
+                                   autocomplete="off"
+                                   data-live-filter-search />
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center border-top pt-3">
+                            <select asp-for="PriorityFilter"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.PriorityFilter.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="@Proyecto_Laboratorios_Univalle.Helpers.EnumHelper.GetStatusSelectList<Proyecto_Laboratorios_Univalle.Models.Enums.RequestPriority>()"
+                                    aria-label="Prioridad"
+                                    data-live-filter-control>
+                                <option value="">Prioridad</option>
+                            </select>
+                            <select asp-for="StatusFilter"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.StatusFilter.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="@Proyecto_Laboratorios_Univalle.Helpers.EnumHelper.GetStatusSelectList<Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus>()"
+                                    aria-label="Estado"
+                                    data-live-filter-control>
+                                <option value="">Estado</option>
+                            </select>
+                            <select asp-for="FilterLaboratoryId"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.FilterLaboratoryId.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="Model.LaboratoryList"
+                                    aria-label="Laboratorio"
+                                    data-live-filter-control>
+                                <option value="">Laboratorio</option>
+                            </select>
+
+                            @if (hasActiveFilters)
+                            {
+                                <a asp-page="./Index" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                                    <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                </a>
+                            }
+
+                            <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                                <strong class="text-dark">@Model.Requests.TotalCount</strong> solicitud(es)
+                            </span>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- TABLA -->
+                <div id="localNotificationsArea" class="mb-4" style="display: none;">
+                    <div class="bg-light p-3 rounded border-left border-primary shadow-sm mb-3">
+                        <h5 class="font-weight-bold text-primary mb-2">
+                            <i class="fas fa-shopping-basket mr-2"></i> Alertas de Adquisiciones
+                        </h5>
+                        <div id="localNotificationsList">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover v-middle">
+                        <thead class="bg-light">
+                            <tr class="small uppercase font-weight-bold">
+                                <th>Ítem / Concepto</th>
+                                <th>Ubicación</th>
+                                <th class="text-center">Prioridad</th>
+                                <th class="text-center">Estado</th>
+                                <th>Solicitante</th>
+                                <th class="text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Requests.Any())
+                            {
+                                <tr>
+                                    <td colspan="6" class="text-center py-5 text-muted italic font-weight-bold">
+                                        <i class="fas fa-shopping-basket fa-3x mb-3 d-block opacity-2 text-primary"></i>
+                                        @if (hasActiveFilters)
+                                        {
+                                            <span>No hay solicitudes con estos filtros.</span><br />
+                                            <a asp-page="./Index" class="btn btn-link font-weight-bold">
+                                                <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span>Aún no hay solicitudes de adquisición. Se crean desde el paso de Adquisición del asistente o con el botón Nueva.</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                foreach (var item in Model.Requests)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div>
+                                                    <h6 class="m-b-0 font-weight-bold text-dark">@(item.Equipment?.Name ?? "Item Especial")</h6>
+                                                    <small class="text-muted text-truncate d-block" style="max-width: 200px;">@item.Description</small>
+                                                    <small class="text-muted d-block italic">Ref: #@item.Id</small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="v-middle">
+                                            <div class="text-dark font-weight-bold"><i class="fas fa-map-marker-alt mr-1 text-danger"></i> @item.Laboratory?.Name</div>
+                                            <small class="text-muted italic">Cód. Inv: @(item.InvestmentCode ?? "-")</small>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            @{
+                                                var (pClass, pText) = item.Priority switch
+                                                {
+                                                    RequestPriority.VeryHigh => ("badge-dark", "CRÍTICA"),
+                                                    RequestPriority.High => ("badge-danger", "ALTA"),
+                                                    RequestPriority.Medium => ("badge-warning", "MEDIA"),
+                                                    RequestPriority.Low => ("badge-info", "BAJA"),
+                                                    _ => ("badge-secondary", "—")
+                                                };
+                                            }
+                                            <span class="badge @pClass px-3 py-1 font-weight-bold">@pText</span>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            @{
+                                                var (sClass, sText) = item.Status switch
+                                                {
+                                                    RequestStatus.Approved => ("badge-success", "APROBADA"),
+                                                    RequestStatus.Completed => ("badge-success", "COMPLETADA"),
+                                                    RequestStatus.InProgress => ("badge-info", "EN PROCESO"),
+                                                    RequestStatus.Scheduled => ("badge-primary", "PROGRAMADA"),
+                                                    RequestStatus.Pending => ("badge-warning", "PENDIENTE"),
+                                                    RequestStatus.Rejected => ("badge-danger", "RECHAZADA"),
+                                                    RequestStatus.Cancelled => ("badge-secondary", "CANCELADA"),
+                                                    _ => ("badge-secondary", "DESCONOCIDA")
+                                                };
+                                            }
+                                            <span class="badge @sClass px-3 py-1 font-weight-bold">@sText</span>
+                                        </td>
+                                        <td class="v-middle">
+                                            <div class="font-weight-bold text-dark">@(item.RequestedBy?.FullName ?? item.RequestedByPerson?.FullName ?? "N/A")</div>
+                                            <small class="text-muted italic">@((item.RequestDate ?? item.CreatedDate).ToString("dd/MM/yyyy"))</small>
+                                        </td>
+                                        <td class="text-center v-middle">
+                                            <div class="btn-group">
+                                                <a asp-page="./Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-info btn-rounded mx-1" title="Ver Detalles">
+                                                    <i class="fas fa-search-plus"></i>
+                                                </a>
+                                                <a asp-page="./Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-warning btn-rounded" title="Editar">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                <a asp-page="./Delete" asp-route-id="@item.Id" class="btn btn-sm btn-outline-danger btn-rounded ml-1" title="Eliminar">
+                                                    <i class="fas fa-trash"></i>
+                                                </a>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @{
+                    var pager = PagerModel.From(Model.Requests, new Dictionary<string, string?> { ["SearchTerm"] = Model.SearchTerm, ["StatusFilter"] = Model.StatusFilter?.ToString(), ["PriorityFilter"] = Model.PriorityFilter?.ToString(), ["FilterLaboratoryId"] = Model.FilterLaboratoryId?.ToString() }, itemLabel: "solicitudes");
+                }
+                <partial name="_Pager" model="pager" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <style>
+        .v-middle td { vertical-align: middle !important; }
+        .opacity-2 { opacity: 0.2; }
+        .uppercase { text-transform: uppercase; letter-spacing: 0.5px; }
+        .italic { font-style: italic; }
+        .drop-shadow { filter: drop-shadow(0 2px 4px rgba(0,0,0,0.05)); }
+    </style>
+}
+
+@section Scripts {
+    <script>
+        $(document).ready(function() {
+            function escapeHtml(value) {
+                return $('<div/>').text(value || '').html();
+            }
+
+            function sanitizeIconClass(value) {
+                return value && /^[a-z0-9\-\s]+$/i.test(value) ? value : 'fas fa-shopping-cart text-success';
+            }
+
+            function getSafeNotificationUrl(url) {
+                return url && typeof url === 'string' && url.indexOf('/') === 0 && url.indexOf('//') !== 0 ? url : '';
+            }
+
+            function loadLocalAcquisitionNotifications() {
+                $.get('/Api/Notifications?handler=Unread&scope=acquisition', function(data) {
+                    const $area = $('#localNotificationsArea');
+                    const $list = $('#localNotificationsList');
+                    
+                    if (data.items && data.items.length > 0) {
+                        $list.empty();
+                        $.each(data.items, function(i, item) {
+                            const id = parseInt(item.id, 10) || 0;
+                            const icon = sanitizeIconClass(item.icon);
+                            const url = getSafeNotificationUrl(item.url);
+                            
+                            $list.append(`
+                                <div class="alert alert-light border border-success shadow-sm d-flex align-items-center mb-2" id="local-notif-${id}">
+                                    <div class="mr-3"><i class="${icon} fa-2x"></i></div>
+                                    <div class="flex-grow-1">
+                                        <h6 class="alert-heading font-weight-bold mb-1 text-dark">${escapeHtml(item.title || 'Notificación')}</h6>
+                                        <p class="mb-0 small text-muted">${escapeHtml(item.message)}</p>
+                                        <small class="text-muted italic"><i class="far fa-clock mr-1"></i> ${escapeHtml(item.time)}</small>
+                                    </div>
+                                    <div class="ml-3">
+                                        <a href="${url || 'javascript:void(0)'}" class="btn btn-sm btn-success btn-rounded px-3 font-weight-bold shadow-sm js-local-notification-link" data-notification-id="${id}" data-notification-url="${escapeHtml(url)}">
+                                            Ver Detalles <i class="fas fa-arrow-right ml-1"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            `);
+                        });
+                        $area.slideDown();
+                    } else {
+                        $area.slideUp();
+                    }
+                });
+            }
+
+            loadLocalAcquisitionNotifications();
+
+            window.markLocalAsRead = function(e, id, url) {
+                if (e) e.preventDefault();
+                id = parseInt(id, 10) || 0;
+
+                const proceed = function() {
+                    if (url && url !== 'javascript:void(0)') {
+                        window.location.href = url;
+                    } else {
+                        $(`#local-notif-${id}`).fadeOut(300, function() {
+                            $(this).remove();
+                            if ($('#localNotificationsList').children().length === 0) {
+                                $('#localNotificationsArea').slideUp();
+                            }
+                        });
+                    }
+                };
+
+                // Persistidos: marcar como leída (POST); calculados (id < 0): navegar directo.
+                if (window.LabNotifications && id > 0) {
+                    window.LabNotifications.markAsRead(id).always(proceed);
+                } else {
+                    proceed();
+                }
+            };
+
+            $('#localNotificationsList').on('click', '.js-local-notification-link', function(e) {
+                markLocalAsRead(e, $(this).data('notification-id'), $(this).data('notification-url'));
+            });
+            
+        });
+    </script>
+}

@@ -1,0 +1,231 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Requests.IndexModel
+@{
+    ViewData["Title"] = "L7 · Servicio técnico";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    // Eliminar una solicitud es del área de mantenimiento (Administrator/SuperAdmin).
+    var isAdminUser = User.IsInRole(AuthorizationHelper.RoleAdministrator) || User.IsInRole(AuthorizationHelper.RoleSuperAdmin);
+    var hasActiveFilters = !string.IsNullOrWhiteSpace(Model.SearchTerm)
+        || Model.FilterLaboratoryId.HasValue
+        || Model.PriorityFilter.HasValue
+        || Model.StatusFilter.HasValue;
+}
+
+@if (TempData["Error"] != null)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="fas fa-exclamation-triangle mr-2"></i> @TempData["Error"]
+        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+    </div>
+}
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <div class="d-md-flex align-items-center mb-4">
+                    <div>
+                        <h3 class="card-title text-dark font-weight-bold mt-2 ml-2">L7 · Servicio técnico</h3>
+                        <h6 class="card-subtitle text-muted ml-2">Gestión y seguimiento de requerimientos para el mantenimiento técnico de activos.</h6>
+                    </div>
+                    <div class="ml-auto mt-3">
+                        <a asp-page="Index" asp-page-handler="NewRequest" class="btn bg-white border btn-rounded shadow-sm text-dark px-4 font-weight-bold" title="Las solicitudes se registran dentro del mantenimiento correctivo">
+                            <i class="fas fa-plus-circle mr-1 text-info"></i> Reportar una falla (mantenimiento correctivo)
+                        </a>
+                    </div>
+                </div>
+
+                <div id="localNotificationsArea" class="mb-4" style="display: none;">
+                    <h5 class="font-weight-bold text-danger mb-3 border-bottom pb-2">
+                        <i class="fas fa-exclamation-circle mr-2"></i> Alertas de solicitudes
+                    </h5>
+                    <div id="localNotificationsList">
+                    </div>
+                </div>
+                <div class="bg-light p-3 mb-4 rounded border-left border-info">
+                    <form method="get" data-live-filter-form>
+                        <label asp-for="SearchTerm" class="sr-only">Buscar solicitud técnica</label>
+                        <div class="input-group mb-3">
+                            <div class="input-group-prepend">
+                                <span class="input-group-text bg-white border-right-0"><i class="fas fa-search text-muted"></i></span>
+                            </div>
+                            <input type="search" asp-for="SearchTerm"
+                                   class="form-control border-left-0 @(!string.IsNullOrWhiteSpace(Model.SearchTerm) ? "border-info" : "")"
+                                   placeholder="Buscar por equipo, código o solicitante"
+                                   autocomplete="off"
+                                   data-live-filter-search />
+                        </div>
+
+                        <div class="d-flex flex-wrap align-items-center border-top pt-3">
+                            <select asp-for="PriorityFilter"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.PriorityFilter.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="@Proyecto_Laboratorios_Univalle.Helpers.EnumHelper.GetStatusSelectList<Proyecto_Laboratorios_Univalle.Models.Enums.RequestPriority>()"
+                                    aria-label="Prioridad"
+                                    data-live-filter-control>
+                                <option value="">Prioridad</option>
+                            </select>
+                            <select asp-for="StatusFilter"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.StatusFilter.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="@Proyecto_Laboratorios_Univalle.Helpers.EnumHelper.GetStatusSelectList<Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus>()"
+                                    aria-label="Estado"
+                                    data-live-filter-control>
+                                <option value="">Estado</option>
+                            </select>
+                            <select asp-for="FilterLaboratoryId"
+                                    class="custom-select btn-rounded w-auto mw-100 mr-2 mb-2 @(Model.FilterLaboratoryId.HasValue ? "border-info text-info font-weight-bold" : "")"
+                                    asp-items="Model.LaboratoryList"
+                                    aria-label="Laboratorio"
+                                    data-live-filter-control>
+                                <option value="">Laboratorio</option>
+                            </select>
+
+                            @if (hasActiveFilters)
+                            {
+                                <a asp-page="./Index" class="btn btn-link btn-sm text-muted mb-2" title="Limpiar filtros">
+                                    <i class="fas fa-times mr-1"></i> Limpiar filtros
+                                </a>
+                            }
+
+                            <span class="small text-muted ml-auto mb-2" aria-live="polite">
+                                <strong class="text-dark">@Model.Requests.TotalCount</strong> solicitud(es)
+                            </span>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-hover v-middle">
+                        <thead class="bg-light">
+                            <tr class="small uppercase font-weight-bold">
+                                <th>Equipamiento Asignado</th>
+                                <th>Detalle de la falla</th>
+                                <th class="text-center">Prioridad</th>
+                                <th class="text-center">Estado</th>
+                                <th>Solicitante</th>
+                                <th class="text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                var technicalRequests = Model.Requests?.Where(r => r.Type == Proyecto_Laboratorios_Univalle.Models.Enums.RequestType.Technical) ?? Enumerable.Empty<Proyecto_Laboratorios_Univalle.Models.Request>();
+                            }
+
+                            @if (!technicalRequests.Any())
+                            {
+                                <tr>
+                                    <td colspan="6" class="text-center py-5 text-muted">
+                                        <i class="fas fa-inbox fa-3x mb-3 d-block opacity-2"></i>
+                                        No se encontraron solicitudes de servicio técnico.
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                foreach (var item in technicalRequests)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center">
+                                                <div>
+                                                    <h6 class="m-b-0 font-weight-bold text-dark">@(item.EquipmentUnit?.Equipment?.Name ?? item.Equipment?.Name ?? "S/E")</h6>
+                                                    <span class="text-muted small">Inv: @(item.EquipmentUnit?.InventoryNumber ?? "-")</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="text-dark text-truncate" style="max-width: 250px;">@item.Description</div>
+                                            <small class="text-muted italic"><i class="far fa-clock mr-1"></i> @((item.RequestDate ?? item.CreatedDate).ToString("dd/MM/yyyy"))</small>
+                                        </td>
+                                        <td class="text-center">
+                                            @{
+                                                var (priorityClass, priorityText) = item.Priority switch
+                                                {
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestPriority.VeryHigh => ("badge-dark", "CRÍTICA"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestPriority.High => ("badge-danger", "ALTA"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestPriority.Medium => ("badge-warning", "MEDIA"),
+                                                    _ => ("badge-info", "BAJA")
+                                                };
+                                            }
+                                            <span class="badge @priorityClass px-3 py-1 font-weight-bold">@priorityText</span>
+                                        </td>
+                                        <td class="text-center">
+                                            @{
+                                                var (statusClass, statusText) = item.Status switch
+                                                {
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.Approved => ("badge-success", "APROBADA"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.Pending => ("badge-warning", "PENDIENTE"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.Rejected => ("badge-danger", "RECHAZADA"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.InProgress => ("badge-info", "EN PROCESO"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.Scheduled => ("badge-primary", "PROGRAMADA"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.Completed => ("badge-success", "COMPLETADA"),
+                                                    Proyecto_Laboratorios_Univalle.Models.Enums.RequestStatus.Cancelled => ("badge-secondary", "CANCELADA"),
+                                                    _ => ("badge-secondary", "DESCONOCIDO")
+                                                };
+                                            }
+                                            <span class="badge @statusClass px-3 py-1 font-weight-bold">@statusText</span>
+                                        </td>
+                                        <td>
+                                            <div class="small">
+                                                <div class="font-weight-bold text-dark">@(item.RequestedBy?.FullName ?? item.RequestedByPerson?.FullName ?? "-")</div>
+                                                <div class="text-muted">@(item.RequestedBy?.Position ?? (item.RequestedByPerson != null ? "Actor histórico" : "Sin asignar"))</div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center">
+                                            <div class="btn-group">
+                                                <a asp-page="./Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-warning btn-rounded" title="Gestionar">
+                                                    <i class="fas fa-edit"></i>
+                                                </a>
+                                                <a asp-page="./Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-info btn-rounded mx-1" title="Detalles">
+                                                    <i class="fas fa-search-plus"></i>
+                                                </a>
+                                                @if (isAdminUser)
+                                                {
+                                                    <a asp-page="./Delete" asp-route-id="@item.Id" class="btn btn-sm btn-outline-danger btn-rounded" title="Eliminar">
+                                                        <i class="fas fa-trash"></i>
+                                                    </a>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                @{
+                    var pager = PagerModel.From(Model.Requests!, new Dictionary<string, string?> { ["searchTerm"] = Model.SearchTerm, ["statusFilter"] = Model.StatusFilter?.ToString(), ["priorityFilter"] = Model.PriorityFilter?.ToString(), ["filterLaboratoryId"] = Model.FilterLaboratoryId?.ToString() }, itemLabel: "solicitudes");
+                }
+                <partial name="_Pager" model="pager" />
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <style>
+        .v-middle td {
+            vertical-align: middle !important;
+        }
+
+        .uppercase {
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .drop-shadow {
+            filter: drop-shadow(0 2px 4px rgba(0,0,0,0.05));
+        }
+
+        .italic {
+            font-style: italic;
+        }
+
+        .opacity-2 {
+            opacity: 0.2;
+        }
+    </style>
+}

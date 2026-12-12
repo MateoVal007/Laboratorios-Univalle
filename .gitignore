@@ -1,0 +1,53 @@
+[Bb]in/
+[Oo]bj/
+.vs/
+.vscode/
+DataProtectionKeys/
+
+*.user
+*.suo
+*.sln.docstates
+*.userprefs
+
+*.log
+crash_*.log
+build*.txt
+errors.txt
+warnings.txt
+db_update_output.txt
+*.zip
+test_*.xlsx
+
+appsettings.Development.json
+appsettings.Production.json
+appsettings.Local.json
+.env
+.env.*
+!.env.example
+
+# No ignorar archivos fuente ni migraciones EF.
+!**/*.cs
+!**/Migrations/**
+# Local Pi runtime state
+.atl/
+
+# Artefactos locales de QA, importacion y compilaciones auxiliares
+tmp/
+outputs/
+*.bak
+*.bacpac
+*.mdf
+*.ldf
+
+# E2E y herramientas Python
+Tools/E2E/node_modules/
+__pycache__/
+
+# Paquetes y perfiles de publicación con credenciales (*.pubxml.user ya lo cubre *.user)
+publish/
+publish-*/
+*.[Pp]ublish[Ss]ettings
+
+# Claude: versionar solo las skills del proyecto
+.claude/*
+!.claude/skills/

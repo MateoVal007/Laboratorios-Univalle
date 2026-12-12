@@ -1,0 +1,441 @@
+@page
+@model Proyecto_Laboratorios_Univalle.Pages.Requests.CreateModel
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@using Proyecto_Laboratorios_Univalle.Helpers
+
+@{
+    ViewData["Title"] = "Nueva solicitud de servicio técnico";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+    bool isWizard = (bool)(ViewData["IsWizard"] ?? false);
+    int currentPhaseInt = (int)(ViewData["CurrentPhaseInt"] ?? 2);
+    bool isCorrective = (bool)(ViewData["IsCorrective"] ?? false);
+}
+
+<partial name="_PageHelp" model='"Requests.Create"' />
+
+<div class="row justify-content-center">
+    <div class="col-lg-10 col-xl-9">
+        
+        @if (isWizard)
+        {
+            await Html.RenderPartialAsync("_WizardSteps", currentPhaseInt);
+        }
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body p-4">
+                <div class="d-flex no-block align-items-center mb-4">
+                    <div>
+                        <h4 class="card-title text-dark">Registrar solicitud de servicio técnico</h4>
+                        <h6 class="card-subtitle text-muted">Apertura de ficha para mantenimiento o asistencia técnica de activos.</h6>
+                    </div>
+                    <div class="ml-auto">
+                        <i class="fas fa-tools fa-2x text-info opacity-5"></i>
+                    </div>
+                </div>
+
+                <form method="post" id="createRequestForm" novalidate>
+                    <!-- Mantiene el estado del Wizard -->
+                    <input type="hidden" name="isWizard" value="@(ViewData["IsWizard"]?.ToString()?.ToLower() ?? "false")" />
+                    <input type="hidden" asp-for="ManagementPlanId" />
+                    <input type="hidden" asp-for="ManagementId" />
+
+                    <div asp-validation-summary="ModelOnly" class="alert alert-danger shadow-sm border-0 small"></div>
+                    <input type="hidden" asp-for="Input.Type" value="Technical" />
+
+                    <div class="row">
+                        <div class="col-md-5 border-right">
+                            <h5 class="font-weight-bold text-info mb-3">
+                                <i class="fas fa-university mr-2"></i> Ubicación y Activo
+                            </h5>
+
+                            @if (!(isWizard && !isCorrective))
+                            {
+                                <div class="form-group mb-4 p-2 rounded" style="background:#f0f9ff; border:1px solid #bae6fd;">
+                                    <label for="equipmentSearch" class="control-label font-weight-bold small text-info text-uppercase">
+                                        <i class="fas fa-search mr-1"></i> Buscar equipo
+                                    </label>
+                                    <select id="equipmentSearch" class="form-control" data-placeholder="Nombre del equipo o número de inventario..." aria-describedby="equipmentSearchHelp"></select>
+                                    <small id="equipmentSearchHelp" class="form-text text-muted">¿No sabes en qué laboratorio está? Búscalo por nombre o número de inventario.</small>
+                                    <div id="equipmentSearchStatus" class="small mt-1" role="status" aria-live="polite"></div>
+                                </div>
+                            }
+
+                            <div class="form-group mb-4">
+                                <label asp-for="Input.FacultyId" class="control-label font-weight-bold small text-info text-uppercase">Facultad <span class="text-danger">*</span></label>
+                                @if (isWizard && !isCorrective)
+                                {
+                                    <select asp-for="Input.FacultyId" class="form-control select2" id="facultySelect" asp-items="ViewBag.FacultyId" disabled>
+                                        <option value="">-- Seleccionar Facultad --</option>
+                                    </select>
+                                    <input type="hidden" asp-for="Input.FacultyId" />
+                                }
+                                else
+                                {
+                                    <select asp-for="Input.FacultyId" class="form-control select2" id="facultySelect" asp-items="ViewBag.FacultyId">
+                                        <option value="">-- Seleccionar Facultad --</option>
+                                    </select>
+                                }
+                            </div>
+
+                            <div class="form-group mb-4 border-left border-info pl-3 bg-light p-2 rounded">
+                                <label asp-for="Input.LaboratoryId" class="control-label font-weight-bold small text-info text-uppercase">Laboratorio <span class="text-danger">*</span></label>
+                                @if (isWizard && !isCorrective)
+                                {
+                                    <select asp-for="Input.LaboratoryId" class="form-control select2" id="laboratorySelect" asp-items="ViewBag.LaboratoryId" disabled>
+                                        <option value="">-- Seleccione Facultad --</option>
+                                    </select>
+                                    <input type="hidden" asp-for="Input.LaboratoryId" />
+                                }
+                                else
+                                {
+                                    <select asp-for="Input.LaboratoryId" class="form-control select2" id="laboratorySelect" asp-items="ViewBag.LaboratoryId">
+                                        <option value="">-- Seleccione Facultad --</option>
+                                    </select>
+                                }
+                            </div>
+
+                            <div class="form-group mb-4 border-left border-warning pl-3 bg-light p-2 rounded">
+                                <label asp-for="Input.EquipmentUnitId" class="control-label font-weight-bold small text-warning text-uppercase">Unidad Física Afectada <span class="text-danger">*</span></label>
+                                @if (isWizard && !isCorrective)
+                                {
+                                    <select asp-for="Input.EquipmentUnitId" class="form-control select2" id="equipmentUnitSelect" asp-items="ViewBag.EquipmentUnitId" disabled>
+                                        <option value="">-- Seleccione Laboratorio --</option>
+                                    </select>
+                                    <input type="hidden" asp-for="Input.EquipmentUnitId" />
+                                }
+                                else
+                                {
+                                    <select asp-for="Input.EquipmentUnitId" class="form-control select2" id="equipmentUnitSelect" asp-items="ViewBag.EquipmentUnitId">
+                                        <option value="">-- Seleccione Laboratorio --</option>
+                                    </select>
+                                }
+                            </div>
+
+                            @if (isWizard && ViewData["LinkedVerificationId"] != null && !isCorrective)
+                            {
+                                <div class="form-group mt-3 mb-4">
+                                    <label class="control-label font-weight-bold small text-uppercase text-muted">Verificación relacionada</label>
+                                    <div class="p-2 rounded" style="background:#f0fdf4; border: 1px solid #bbf7d0;">
+                                        <div class="d-flex align-items-center">
+                                            <div class="mr-3" style="color: #16a34a;"><i class="fas fa-clipboard-check fa-lg"></i></div>
+                                            <div>
+                                                <h6 class="m-0 font-weight-bold" style="color: #15803d;">Verificación vinculada</h6>
+                                                <span class="small" style="color: #16a34a;">ID: @ViewData["LinkedVerificationId"]</span>
+                                            </div>
+                                            <a href="/Verifications/Details?id=@ViewData["LinkedVerificationId"]" target="_blank" class="btn btn-sm btn-light rounded-pill font-weight-bold shadow-sm ml-auto" style="color: #16a34a; border: 1px solid #bbf7d0;">
+                                                Ver Detalles <i class="fas fa-external-link-alt ml-1"></i>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+
+                            <hr class="my-4" />
+                            <h6 class="text-muted font-weight-bold text-uppercase mb-3"><i class="fas fa-sliders-h mr-2"></i> Parámetros Técnicos</h6>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.Priority" class="control-label font-weight-bold small uppercase text-muted">Grado de Prioridad <span class="text-danger">*</span></label>
+                                <select asp-for="Input.Priority" class="form-control custom-select" asp-items="EnumHelper.FormSelectList<RequestPriority>()"></select>
+                            </div>
+
+                            <div class="form-group mb-3">
+                                <label asp-for="Input.EstimatedRepairTime" class="control-label font-weight-bold small uppercase text-muted">Tiempo Estimado</label>
+                                <input asp-for="Input.EstimatedRepairTime" class="form-control" placeholder="Ej: 2 horas, 1 día..." />
+                            </div>
+                        </div>
+
+                        <div class="col-md-7 pl-lg-4">
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="font-weight-bold text-info mb-0">
+                                    <i class="fas fa-align-left mr-2"></i> Naturaleza del Problema
+                                </h5>
+                                <button type="button" id="btnVerHistorico" class="btn btn-sm btn-outline-info btn-rounded shadow-sm" title="Ver el historial del equipo seleccionado">
+                                    <i class="fas fa-history mr-1"></i> Ver Histórico
+                                </button>
+                            </div>
+
+                            @if (ViewData["EquipmentNotes"] is List<string> notes && notes.Count > 0)
+                            {
+                                <div class="form-group mb-4 pl-3 bg-light p-3 rounded shadow-sm" style="border-left: 4px solid #007bff;">
+                                    <h6 class="font-weight-bold text-primary mb-2">
+                                        <i class="fas fa-sticky-note mr-2"></i> Notas del Fabricante / Prevención
+                                    </h6>
+                                    <ul class="mb-0 pl-3 small text-muted font-weight-bold">
+                                        @foreach (var note in notes)
+                                        {
+                                            <li class="mb-1">@note</li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
+
+                            <div class="form-group mb-4 pl-3 @(isCorrective ? "" : "bg-light") p-2 rounded" style="border-left: 4px solid #ffc107;">
+                                <label asp-for="Input.Description" class="control-label font-weight-bold small text-uppercase text-dark">FALLAS O PROBLEMAS DEL EQUIPO <span class="text-danger">*</span></label>
+                                <textarea asp-for="Input.Description" class="form-control @(isCorrective ? "shadow-sm border" : "shadow-none border-0 bg-transparent")" rows="4" placeholder="Describa detalladamente los fallos detectados..." readonly="@(!isCorrective && isWizard)"></textarea>
+                            </div>
+
+                            <div class="form-group mb-4">
+                                <label asp-for="Input.Observations" class="control-label font-weight-bold small text-uppercase text-dark">CHECKLIST TÉCNICO OBLIGATORIO Y OBSERVACIONES</label> <partial name="_HelpHint" model='"technical-checklist"' />
+                                <textarea asp-for="Input.Observations" class="form-control shadow-sm" rows="14" placeholder="Indique las actividades sugeridas..."></textarea>
+                                <span asp-validation-for="Input.Observations" class="text-danger small"></span>
+                            </div>
+
+                            <div class="custom-control custom-checkbox mb-4 p-3 rounded" style="background:#f0f9ff; border:1px solid #bae6fd;">
+                                <input asp-for="Input.TechnicalChecklistConfirmed" class="custom-control-input" id="technicalChecklistConfirmed" />
+                                <label class="custom-control-label font-weight-bold small text-info" for="technicalChecklistConfirmed">
+                                    Confirmo que revisé los 13 puntos técnicos obligatorios antes de registrar la solicitud.
+                                </label>
+                                <span asp-validation-for="Input.TechnicalChecklistConfirmed" class="text-danger small d-block mt-1"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-actions text-right mt-4">
+                        @if (isWizard)
+                        {
+                            <a asp-page="/Index" asp-route-ShowWizard="true" asp-route-Step="2" asp-route-ManagementId="@ViewData["ManagementId"]" class="btn btn-outline-secondary btn-rounded mr-2 px-4">Volver al asistente</a>
+                        }
+                        <button type="submit" asp-page-handler="Draft" id="btnDraftRequest" formnovalidate class="btn btn-outline-info btn-rounded px-4 shadow-sm font-weight-bold mr-2">
+                            <i class="fas fa-save mr-1"></i> Guardar Borrador
+                        </button>
+                        <button type="submit" id="btnSubmitRequest" formnovalidate class="btn btn-info btn-rounded px-5 shadow-sm font-weight-bold">
+                            Guardar y continuar <i class="fas fa-arrow-right ml-2"></i>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    #kardexSidebar {
+        position: fixed;
+        top: 0;
+        right: -400px;
+        width: 400px;
+        height: 100vh;
+        background: white;
+        box-shadow: -10px 0 30px rgba(0,0,0,0.1);
+        z-index: 1050;
+        transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        padding: 2rem;
+        overflow-y: auto;
+    }
+    #kardexSidebar.open { right: 0; }
+    .sidebar-overlay {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.4);
+        backdrop-filter: blur(2px);
+        z-index: 1040;
+        display: none;
+    }
+    .sidebar-overlay.active { display: block; }
+</style>
+
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+<div id="kardexSidebar">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h5 class="font-weight-bold mb-0">Detalle del Equipo</h5>
+        <button class="btn btn-light btn-sm rounded-circle" onclick="closeKardex()">
+            <i class="fas fa-times"></i>
+        </button>
+    </div>
+    <div id="sidebarContent">
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <link rel="stylesheet" href="~/assets/libs/select2/dist/css/select2.min.css" /> @* QA H-014: sin el CSS el texto del select se veía duplicado *@
+    <script src="~/assets/libs/select2/dist/js/select2.full.min.js"></script><script src="~/js/select2-es.js" asp-append-version="true"></script>
+    <script src="~/js/equipment-kardex-sidebar.js" asp-append-version="true"></script>
+    <script>
+        $(function() {
+            $(".select2").select2({ width: '100%' });
+
+            $('#facultySelect').on('change', function() {
+                let id = $(this).val();
+                if (!id) return;
+                $.get('?handler=LaboratoriesByFaculty', { facultyId: id }, function(data) {
+                    const $laboratory = $('#laboratorySelect');
+                    $laboratory.empty().append(new Option('-- Seleccionar Laboratorio --', ''));
+                    $.each(data, function(i, item) { $laboratory.append(new Option(item.name || '', item.id)); });
+                    $laboratory.prop('disabled', false).trigger('change');
+                });
+            });
+
+            $('#laboratorySelect').on('change', function() {
+                let id = $(this).val();
+                if (!id) return;
+                $.get('?handler=UnitsByLab', { laboratoryId: id }, function(data) {
+                    const $unit = $('#equipmentUnitSelect');
+                    $unit.empty().append(new Option('-- Seleccionar Unidad Física --', ''));
+                    $.each(data, function(i, item) { $unit.append(new Option(item.name || '', item.id)); });
+                    $unit.prop('disabled', false).trigger('change');
+                });
+            });
+
+            // ─── Buscador global de equipo (solo cuando los selects son editables) ───
+            var $equipmentSearch = $('#equipmentSearch');
+            if ($equipmentSearch.length) {
+                var $searchStatus = $('#equipmentSearchStatus');
+                var setSearchStatus = function(text, cssClass) {
+                    $searchStatus.removeClass('text-muted text-danger text-success').addClass(cssClass || 'text-muted').text(text || '');
+                };
+
+                $equipmentSearch.select2({
+                    width: '100%',
+                    allowClear: true,
+                    placeholder: $equipmentSearch.data('placeholder'),
+                    minimumInputLength: 2,
+                    ajax: {
+                        url: '?handler=SearchUnits',
+                        dataType: 'json',
+                        delay: 300,
+                        data: function(params) { return { term: params.term }; },
+                        processResults: function(data) { return { results: (data && data.results) || [] }; },
+                        cache: true
+                    },
+                    language: {
+                        inputTooShort: function() { return 'Escribe al menos 2 caracteres'; },
+                        noResults: function() { return 'No se encontraron equipos'; },
+                        searching: function() { return 'Buscando…'; },
+                        errorLoading: function() { return 'No se pudo realizar la búsqueda. Intente de nuevo.'; }
+                    }
+                });
+
+                var loadOptions = function(url, params, $select, placeholder, selectedId) {
+                    return $.get(url, params).then(function(data) {
+                        $select.empty().append(new Option(placeholder, ''));
+                        $.each(data || [], function(i, item) { $select.append(new Option(item.name || '', item.id)); });
+                        $select.prop('disabled', false).val(String(selectedId));
+                        // Solo refresca Select2: no dispara los handlers manuales de 'change'.
+                        $select.trigger('change.select2');
+                    });
+                };
+
+                $equipmentSearch.on('select2:select', function(e) {
+                    var item = e.params && e.params.data;
+                    if (!item || !item.laboratoryId) return;
+
+                    var $faculty = $('#facultySelect');
+                    var $laboratory = $('#laboratorySelect');
+                    var $unit = $('#equipmentUnitSelect');
+
+                    setSearchStatus('Cargando ubicación del equipo…', 'text-muted');
+                    $faculty.val(String(item.facultyId)).trigger('change.select2');
+
+                    loadOptions('?handler=LaboratoriesByFaculty', { facultyId: item.facultyId }, $laboratory, '-- Seleccionar Laboratorio --', item.laboratoryId)
+                        .then(function() {
+                            return loadOptions('?handler=UnitsByLab', { laboratoryId: item.laboratoryId }, $unit, '-- Seleccionar Unidad Física --', item.id);
+                        })
+                        .then(function() {
+                            if ($unit.val() === String(item.id)) {
+                                setSearchStatus('Equipo seleccionado. Puedes ajustar la ubicación manualmente si hace falta.', 'text-success');
+                            } else {
+                                setSearchStatus('No se pudo seleccionar el equipo automáticamente. Selecciónalo manualmente.', 'text-danger');
+                            }
+                        }, function() {
+                            setSearchStatus('No se pudo cargar la ubicación del equipo. Selecciónalo manualmente o intente de nuevo.', 'text-danger');
+                        });
+                });
+
+                $equipmentSearch.on('select2:clear', function() { setSearchStatus('', 'text-muted'); });
+            }
+
+            var requestSubmitting = false;
+            $('#createRequestForm').on('submit', function(event) {
+                var form = this;
+                if (requestSubmitting) return true;
+
+                event.preventDefault();
+
+                var submitter = event.originalEvent && event.originalEvent.submitter ? event.originalEvent.submitter : document.activeElement;
+                var isDraft = submitter && submitter.id === 'btnDraftRequest';
+                var targetAction = submitter && submitter.getAttribute('formaction') ? submitter.getAttribute('formaction') : form.action;
+
+                var submitForm = function() {
+                    requestSubmitting = true;
+                    form.action = targetAction;
+                    $('#btnDraftRequest, #btnSubmitRequest').prop('disabled', true);
+                    if (isDraft) {
+                        $('#btnDraftRequest').html('<i class="fas fa-spinner fa-spin mr-1"></i> Guardando...');
+                    } else {
+                        $('#btnSubmitRequest').html('<i class="fas fa-spinner fa-spin mr-1"></i> Guardando...');
+                    }
+                    HTMLFormElement.prototype.submit.call(form);
+                };
+
+                if (typeof Swal === 'undefined') {
+                    submitForm();
+                    return;
+                }
+
+                Swal.fire({
+                    title: isDraft ? '¿Guardar borrador de la solicitud?' : '¿Registrar la solicitud de servicio técnico?',
+                    text: isDraft ? 'Se guardará el avance sin pasar al registro de mantenimiento.' : 'Se guardará la solicitud y el equipo pasará al registro de mantenimiento.',
+                    icon: 'question',
+                    showCancelButton: true,
+                    confirmButtonText: isDraft ? 'Sí, guardar borrador' : 'Sí, guardar',
+                    cancelButtonText: 'Cancelar',
+                    confirmButtonColor: '#17a2b8',
+                    cancelButtonColor: '#6c757d'
+                }).then(function(result) {
+                    if (result && (result.isConfirmed === true || result.value === true)) {
+                        submitForm();
+                    }
+                });
+            });
+
+            // ─── Kardex Sidebar ───
+            async function openKardex(id) {
+                const sidebar = document.getElementById('kardexSidebar');
+                const overlay = document.getElementById('sidebarOverlay');
+                if (!sidebar || !overlay) return;
+
+                sidebar.classList.add('open');
+                overlay.classList.add('active');
+
+                const content = document.getElementById('sidebarContent');
+                content.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div><p class="mt-2 text-muted small">Cargando historial...</p></div>';
+
+                try {
+                    const response = await fetch(`?handler=KardexDetail&equipmentId=${id}`);
+                    if (!response.ok) throw new Error('Error en red');
+                    const data = await response.json();
+
+                    content.innerHTML = window.EquipmentKardexSidebar.render(data, id);
+                } catch (err) {
+                    content.innerHTML = '<div class="alert alert-danger">No se pudo cargar el detalle del equipo. Intente de nuevo.</div>';
+                }
+            }
+
+            function closeKardex() {
+                document.getElementById('kardexSidebar').classList.remove('open');
+                document.getElementById('sidebarOverlay').classList.remove('active');
+            }
+
+            $('#btnVerHistorico').on('click', function() {
+                var equipmentId = $('input[name="Input.EquipmentUnitId"]').val() || $('#equipmentUnitSelect').val();
+                if (!equipmentId) {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Atención',
+                        text: 'Seleccione primero el equipo para ver su historial.'
+                    });
+                    return;
+                }
+                openKardex(equipmentId);
+            });
+
+            var overlay = document.getElementById('sidebarOverlay');
+            if (overlay) overlay.addEventListener('click', closeKardex);
+        });
+    </script>
+}

@@ -1,0 +1,341 @@
+@page
+@using Proyecto_Laboratorios_Univalle.Models.Enums
+@model Proyecto_Laboratorios_Univalle.Pages.Managements.IndexModel
+
+@{
+    ViewData["Title"] = "Gestiones de mantenimiento";
+    ViewData["Section"] = "Mantenimiento de equipos";
+    ViewData["HidePageTitle"] = true;
+}
+
+<partial name="_PageHelp" model='"Managements.Index"' />
+
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow-sm border-0">
+            <ul class="nav nav-tabs customtab px-4 pt-3" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link @(!Model.IsHistorical && Model.Type != "Corrective" ? "active" : "") font-weight-bold uppercase small"
+                       href="?Type=Preventive">
+                        <i class="fas fa-folder-open mr-2"></i> Preventivo
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(Model.Type == "Corrective" ? "active" : "") font-weight-bold uppercase small"
+                       href="?Type=Corrective">
+                        <i class="fas fa-tools mr-2"></i> Correctivo
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(Model.IsHistorical ? "active" : "") font-weight-bold uppercase small"
+                       href="?Type=PorConfirmar">
+                        <i class="fas fa-archive mr-2"></i> Históricas (datos importados por revisar)
+                    </a>
+                </li>
+            </ul>
+
+            <div class="tab-content">
+                <div class="tab-pane active" id="gestiones" role="tabpanel">
+                    <div class="card-body">
+                        <div class="d-md-flex align-items-center mb-4">
+                            <div>
+                                <h3 class="card-title text-dark font-weight-bold mt-2 ml-2">Gestiones de Mantenimiento</h3>
+                                <h6 class="card-subtitle text-muted ml-2">Gestión centralizada de ciclos de mantenimiento.</h6>
+                            </div>
+                            <div class="ml-auto mt-3">
+                                @if (!Model.IsHistorical)
+                                {
+                                    <a asp-page="Create" asp-route-type="@Model.Type" class="btn bg-white border btn-rounded shadow-sm text-dark px-4 font-weight-bold">
+                                        <i class="fas fa-plus-circle mr-1 text-info"></i> @(Model.Type == "Corrective" ? "Nueva Gestión Correctiva" : "Nueva Gestión")
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-light border text-muted px-3 py-2 font-weight-bold" title="Las gestiones históricas importadas son de solo lectura; no se crean, activan ni eliminan desde este listado.">
+                                        <i class="fas fa-eye mr-1"></i> Solo lectura
+                                    </span>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-hover v-middle">
+                                <thead class="bg-light">
+                                    <tr>
+                                        <th class="border-top-0">Código / Período</th>
+                                        <th class="border-top-0">Descripción</th>
+                                        <th class="border-top-0 text-center">Facultad</th>
+                                        <th class="border-top-0 text-center">Avance</th>
+                                        <th class="border-top-0 text-center">Estado</th>
+                                        <th class="border-top-0 text-center">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @* El filtro de borrados (Status == Deleted) ya lo aplica el servidor en la consulta. *@
+                                    @if (Model.ManagementList == null || !Model.ManagementList.Any())
+                                    {
+                                         <tr>
+                                            <td colspan="6" class="text-center py-5 text-muted italic font-weight-bold">
+                                                <i class="fas fa-folder-open fa-3x mb-3 d-block opacity-2"></i>
+                                                No se encontraron gestiones registradas.
+                                            </td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                         foreach (var item in Model.ManagementList)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <div class="d-flex align-items-center">
+                                                        <div class="m-r-10">
+                                                            <span class="btn btn-circle btn-sm @(item.Status == ManagementStatus.Active ? "btn-light-success text-success" : "btn-light-info text-info")">
+                                                                <i class="fas fa-calendar-check"></i>
+                                                            </span>
+                                                        </div>
+                                                        <div>
+                                                            <h6 class="m-b-0 font-weight-bold text-dark">@item.Year - Semestre @item.Semester</h6>
+                                                            <span class="text-muted small">Código: @item.Code</span>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    <small class="text-muted d-block text-truncate" style="max-width: 250px;" title="@item.Description">
+                                                        @(string.IsNullOrEmpty(item.Description) ? "Sin descripción detallada" : item.Description)
+                                                    </small>
+                                                    @if (!string.IsNullOrWhiteSpace(item.Responsible))
+                                                    {
+                                                        <div class="font-12">
+                                                            <i class="fas fa-user-tie mr-1 text-muted"></i> Resp: @item.Responsible
+                                                        </div>
+                                                    }
+                                                </td>
+                                                <td class="text-center v-middle">
+                                                    <span class="badge badge-light border text-muted small">
+                                                        @(item.Faculty?.Name ?? (item.Type == ManagementType.PorConfirmar ? "Sin facultad" : "Todas"))
+                                                    </span>
+                                                </td>
+                                                <td class="text-center" style="min-width: 150px;">
+                                                    @if ((item.ManagementPlans != null && item.ManagementPlans.Any()) || item.Type != ManagementType.PorConfirmar)
+                                                    {
+                                                        <div class="progress mb-1" style="height: 6px;">
+                                                            <div class="progress-bar bg-info" role="progressbar" style="width: @item.CompletionPercentage%" aria-valuenow="@item.CompletionPercentage" aria-valuemin="0" aria-valuemax="100"></div>
+                                                        </div>
+                                                        <small class="font-weight-bold text-dark">@item.CompletionPercentage% (@item.CompletedMaintenances/@item.TotalEquipments)</small>
+                                                    }
+                                                    else
+                                                    {
+                                                        Model.HistoricalCountsByManagement.TryGetValue(item.Id, out var importedCounts);
+                                                        if (importedCounts != null && importedCounts.HasAny)
+                                                        {
+                                                            <div class="d-flex flex-wrap justify-content-center align-items-center" style="gap: 4px;">
+                                                                @if (importedCounts.L48Plans > 0)
+                                                                {
+                                                                    <a asp-page="/Maintenances/Plan" asp-route-ManagementId="@item.Id"
+                                                                       class="badge badge-info px-2 font-weight-bold" title="Ver el cronograma de mantenimiento importado de esta gestión">
+                                                                        Cronograma: @importedCounts.L48Plans
+                                                                    </a>
+                                                                }
+                                                                @if (importedCounts.L8Maintenances > 0)
+                                                                {
+                                                                    <span class="badge badge-secondary px-2 font-weight-bold" title="Mantenimientos importados">Mantenimientos: @importedCounts.L8Maintenances</span>
+                                                                }
+                                                                @if (importedCounts.L6Verifications > 0)
+                                                                {
+                                                                    <span class="badge badge-secondary px-2 font-weight-bold" title="Verificaciones importadas">Verificaciones: @importedCounts.L6Verifications</span>
+                                                                }
+                                                                @if (importedCounts.L7Requests > 0)
+                                                                {
+                                                                    <span class="badge badge-secondary px-2 font-weight-bold" title="Solicitudes de servicio técnico importadas">Solicitudes: @importedCounts.L7Requests</span>
+                                                                }
+                                                            </div>
+                                                        }
+                                                        else
+                                                        {
+                                                            <small class="text-muted font-italic">Sin actividad importada</small>
+                                                        }
+                                                    }
+                                                </td>
+                                                <td class="text-center v-middle">
+                                                    @{
+                                                        // Texto visible = Display del enum (Activa, Inactiva, Completada (Histórico)).
+                                                        // Colores: Activa verde, Completada gris; nunca rojo.
+                                                        var statusClass = item.Status switch
+                                                        {
+                                                            ManagementStatus.Active => "badge-light-success text-success",
+                                                            ManagementStatus.Inactive => "badge-light-warning text-warning",
+                                                            ManagementStatus.Completed => "badge-secondary",
+                                                            _ => "badge-secondary"
+                                                        };
+                                                        var statusText = EnumHelper.GetDisplayName(item.Status);
+                                                    }
+                                                    <span class="badge badge-pill @statusClass px-3 py-1 font-weight-bold shadow-sm border">@statusText</span>
+                                                </td>
+                                                <td class="text-center v-middle">
+                                                    <div class="btn-group">
+                                                        <a asp-page="./Details" asp-route-id="@item.Id" asp-route-ActiveTab="dashboard" class="btn btn-sm btn-outline-info btn-rounded shadow-sm" title="Panel">
+                                                            <i class="fas fa-chart-pie"></i>
+                                                        </a>
+                                                        <a asp-page="./Details" asp-route-id="@item.Id" asp-route-ActiveTab="l48" class="btn btn-sm btn-outline-success btn-rounded shadow-sm" title="Cronograma de mantenimiento">
+                                                            <i class="fas fa-table"></i>
+                                                        </a>
+                                                        <a asp-page="./Details" asp-route-id="@item.Id" asp-route-ActiveTab="calendario" class="btn btn-sm btn-outline-secondary btn-rounded shadow-sm" title="Calendario">
+                                                            <i class="fas fa-calendar-alt"></i>
+                                                        </a>
+
+                                                        @if (!Model.IsHistorical)
+                                                        {
+                                                            @if (item.Status == ManagementStatus.Active && item.Type != ManagementType.Corrective)
+                                                            {
+                                                                <a asp-page="./PlanAssets" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary btn-rounded shadow-sm ml-1" title="Planificar Activos">
+                                                                    <i class="fas fa-tasks"></i>
+                                                                </a>
+                                                            }
+                                                            <a asp-page="./Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-warning btn-rounded mx-1 shadow-sm" title="Editar">
+                                                                <i class="fas fa-edit"></i>
+                                                            </a>
+                                                            @if (item.Status != ManagementStatus.Active)
+                                                            {
+                                                                <form method="post" asp-page-handler="ActivateManagement" asp-route-id="@item.Id" class="d-inline js-activate-management-form"
+                                                                      data-code="@item.Code" data-closes="@(Model.ActiveCodeByType.TryGetValue(item.Type, out var activeCode) && activeCode != item.Code ? activeCode : "")">
+                                                                    <button type="submit" class="btn btn-sm btn-outline-success btn-rounded shadow-sm" title="Activar gestión">
+                                                                        <i class="fas fa-check-circle"></i>
+                                                                    </button>
+                                                                </form>
+                                                            }
+                                                            @if (item.Status != ManagementStatus.Active || item.Type == ManagementType.Corrective)
+                                                            {
+                                                                <form method="post" asp-page-handler="DeleteLogical" asp-route-id="@item.Id" class="d-inline js-delete-management-form">
+                                                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-rounded shadow-sm" title="Eliminar">
+                                                                        <i class="fas fa-trash"></i>
+                                                                    </button>
+                                                                </form>
+                                                            }
+                                                        }
+                                                        else
+                                                        {
+                                                             <span class="badge badge-light border text-muted small ml-1" title="Gestión histórica importada; no se permite editar, activar ni dar de baja desde este listado.">
+                                                                 <i class="fas fa-archive mr-1"></i> Histórica
+                                                             </span>
+                                                        }
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @{
+                            // Paginador común (Pages/Shared/_Pager.cshtml): conserva el filtro de pestaña (Type) en la ruta.
+                            var pager = PagerModel.From(Model.ManagementList, new Dictionary<string, string?> { ["Type"] = Model.Type }, itemLabel: "gestiones");
+                        }
+                        <partial name="_Pager" model="pager" />
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <style>
+        .customtab .nav-link {
+            border: none;
+            color: #747d8c;
+            padding: 15px 25px;
+            transition: all 0.3s ease;
+        }
+        .customtab .nav-link.active {
+            color: #2962ff;
+            background: transparent;
+            border-bottom: 3px solid #2962ff;
+        }
+        .v-middle td {
+            vertical-align: middle !important;
+        }
+        .uppercase {
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+    </style>
+}
+
+@section Scripts {
+    <script>
+        $(function () {
+            $('.js-delete-management-form').on('submit', function (event) {
+                var form = this;
+
+                if (form.dataset.confirmed === 'true') {
+                    return true;
+                }
+
+                event.preventDefault();
+
+                if (typeof Swal === 'undefined') {
+                    form.dataset.confirmed = 'true';
+                    HTMLFormElement.prototype.submit.call(form);
+                    return false;
+                }
+
+                Swal.fire({
+                    title: 'Eliminar gestión',
+                    text: 'La gestión será dada de baja de forma lógica.',
+                    type: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#d33',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Sí, eliminar',
+                    cancelButtonText: 'Cancelar'
+                }).then(function (result) {
+                    if (result && (result.isConfirmed === true || result.value === true)) {
+                        form.dataset.confirmed = 'true';
+                        HTMLFormElement.prototype.submit.call(form);
+                    }
+                });
+
+                return false;
+            });
+
+            $('.js-activate-management-form').on('submit', function (event) {
+                var form = this;
+
+                if (form.dataset.confirmed === 'true') {
+                    return true;
+                }
+
+                event.preventDefault();
+
+                if (typeof Swal === 'undefined') {
+                    form.dataset.confirmed = 'true';
+                    HTMLFormElement.prototype.submit.call(form);
+                    return false;
+                }
+
+                var closes = form.dataset.closes || '';
+                var code = form.dataset.code || '';
+                Swal.fire({
+                    title: 'Activar gestión ' + code,
+                    text: closes
+                        ? 'Se cerrará la gestión activa ' + closes + ' del mismo tipo (quedará Completada y no se puede reabrir). ¿Desea continuar?'
+                        : 'Esta gestión quedará activa. No hay otra gestión activa del mismo tipo que cerrar.',
+                    type: 'warning',
+                    showCancelButton: true,
+                    confirmButtonColor: '#10b981',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'Sí, activar',
+                    cancelButtonText: 'Cancelar'
+                }).then(function (result) {
+                    if (result && (result.isConfirmed === true || result.value === true)) {
+                        form.dataset.confirmed = 'true';
+                        HTMLFormElement.prototype.submit.call(form);
+                    }
+                });
+
+                return false;
+            });
+        });
+    </script>
+}
