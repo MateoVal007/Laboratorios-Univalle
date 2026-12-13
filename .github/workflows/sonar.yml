@@ -1,0 +1,61 @@
+name: SonarCloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+jobs:
+  sonar:
+    name: Build, test y análisis SonarCloud
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # historial completo para que Sonar calcule "New Code"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Instalar herramientas (SonarScanner y dotnet-coverage)
+        run: |
+          dotnet tool install --global dotnet-sonarscanner
+          dotnet tool install --global dotnet-coverage
+
+      - name: Sonar begin
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: >
+          dotnet-sonarscanner begin
+          /k:"MateoVal007_Laboratorios-Univalle"
+          /o:"mateoval007"
+          /d:sonar.token="$SONAR_TOKEN"
+          /d:sonar.host.url="https://sonarcloud.io"
+          /d:sonar.exclusions="**/SqlServerMigrations/**,**/lib/**,**/icons/**,**/*.min.js,**/*.min.css,**/bin/**,**/obj/**"
+          /d:sonar.coverage.exclusions="**/SqlServerMigrations/**,Tests/**,Tools/**,**/wwwroot/**"
+          /d:sonar.cs.vscoveragexml.reportsPaths="coverage.xml"
+          /d:sonar.cs.vstest.reportsPaths="**/TestResults/*.trx"
+
+      - name: Build
+        run: dotnet build "Proyecto Laboratorios Univalle.sln" --configuration Release --no-incremental
+
+      - name: Tests con cobertura
+        # Si algún test falla, el análisis igual se publica (los fallos se ven en el log y en Sonar).
+        continue-on-error: true
+        run: >
+          dotnet-coverage collect
+          "dotnet test 'Proyecto Laboratorios Univalle.sln' --configuration Release --no-build --logger trx"
+          -f xml -o coverage.xml
+
+      - name: Sonar end
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: dotnet-sonarscanner end /d:sonar.token="$SONAR_TOKEN"
